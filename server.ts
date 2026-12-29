@@ -24,7 +24,7 @@ import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/serv
 import { AllowApp, AllowSteps, ComputerKind } from "./contract.ts";
 import { cuaDriver, type Driver } from "./driver.ts";
 import { haveHelper } from "./helper-app.ts";
-import { Full, Settings, serveWork, Work } from "./live.ts";
+import { Full, Recaps, Settings, serveWork, Work } from "./live.ts";
 import { messages } from "./messages.ts";
 import { Pilot, servePilot } from "./pilot.ts";
 import { Setup, serveSetup } from "./setup.ts";
@@ -38,7 +38,7 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 	serveWork(host, makeDriver);
 	serveSetup(host);
 	thingServer(host, ComputerKind, {
-		values: [Settings, Full],
+		values: [Settings, Full, Recaps],
 		implement: ({ thing, workspace, caller, self }) => {
 			const work = self.get(Work, { computer: thing });
 			const pilot = self.get(Pilot, {});
@@ -63,6 +63,7 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 				ask: () => work.ask,
 				apps: () => work.apps,
 				full: () => work.full,
+				recaps: () => work.recaps,
 				shot: () => work.shot,
 				activity: () => work.activity,
 				voice: () => self.derive([pilot.voice], ([value]) => value?.computer === thing),

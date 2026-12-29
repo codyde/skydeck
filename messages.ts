@@ -2,6 +2,8 @@
 
 import { skydeckPlugin } from "./plugin.ts";
 
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
+
 export const messages = skydeckPlugin.messages({
 	en: {
 		kindTitle: "Computer",
@@ -15,6 +17,34 @@ export const messages = skydeckPlugin.messages({
 		resume: "Resume",
 		running: "Ready",
 		stopped: "Stopped. The agent can't see or do anything here until you resume.",
+		home: "Skydeck",
+		// {keys}: the shortcut, drawn as keys.
+		homeReady: "Tap {keys} and say what you want done.",
+		homeReadyNote: "Keep talking as it works, and tap again to finish. Hold the keys to say just one thing.",
+		homeGoLive: "Start talking",
+		homeType: "Type instead",
+		homeLive: "Listening. Say what's next.",
+		homeLiveNote: "Tap ⌃⌥Space to finish, or press Esc twice to stop everything.",
+		homeQuiet: "Voice is off.",
+		homeQuietNote: "Turn it on to direct your Mac out loud from any app.",
+		homeStopped: "Stopped.",
+		homeStoppedNote: "The agent can't see or do anything on this Mac until you resume.",
+		homeNoComputer: "This space has no Computer yet. Add one from its ⋯ menu in the sidebar.",
+		homeFirst: "Nothing here yet",
+		homeFirstNote: "Each live session shows up here with what got done.",
+		homeMore: "Show more",
+		homeThis: "This session",
+		homeUnnamed: "Unnamed session",
+		homeLast: "Last seen",
+		homeFull: "Full control is on: any app, without asking.",
+		homeApps: (names: readonly string[]) =>
+			names.length === 0
+				? "No apps allowed yet. It asks before it first uses one."
+				: `May use ${names.length <= 3 ? LIST.format(names) : `${LIST.format([...names.slice(0, 3), `${names.length - 3} more`])}`}.`,
+		homeSettings: "Computer settings",
+		today: "Today",
+		yesterday: "Yesterday",
+		earlier: "Earlier",
 		setupTitle: "Get this Mac ready",
 		setupWhy: "Agents see and use apps through Cua Driver, a free app by Cua. This list ticks itself off.",
 		setupDriver: "Install Cua Driver",

@@ -1,0 +1,207 @@
+/* The Skydeck space's page. Its own marks are the ones on the Mac: the keys, and the blue ring round what is in use. */
+.home {
+	--skydeck-ring: light-dark(#007aff, #0a84ff);
+	container-type: inline-size;
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: 68rem;
+	margin-inline: auto;
+	padding-block: var(--semantic-dimension-space-gap-xx-large);
+	padding-inline: var(--semantic-dimension-space-padding-x-large);
+	color: var(--semantic-color-text-primary);
+}
+
+.head {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+	justify-items: start;
+	margin-block-end: var(--semantic-dimension-space-gap-xx-large);
+}
+
+.say {
+	margin: 0;
+	font-size: 1.75rem;
+	font-weight: 500;
+	line-height: 1.5;
+	letter-spacing: -0.01em;
+	text-wrap: balance;
+}
+
+.note {
+	margin: 0;
+	max-inline-size: 60ch;
+	color: var(--semantic-color-text-secondary);
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	/* Kept while there is nothing to press: what is below never moves as a session starts. */
+	min-block-size: var(--semantic-dimension-size-large);
+}
+
+.keys {
+	display: inline-flex;
+	gap: 0.2em;
+	margin-inline: 0.1em;
+	vertical-align: 0.08em;
+	white-space: nowrap;
+}
+
+.keys kbd {
+	display: inline-grid;
+	place-items: center;
+	box-sizing: border-box;
+	min-inline-size: 1.7em;
+	block-size: 1.7em;
+	padding-inline: 0.45em;
+	border: 1px solid var(--semantic-color-border-edge);
+	border-block-end-width: 3px;
+	border-radius: 0.4em;
+	background: var(--semantic-color-background-surface);
+	font: inherit;
+	font-size: 0.72em;
+	line-height: 1;
+}
+
+.body {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-xx-large);
+}
+
+@container (width >= 48rem) {
+	.body:has(.window) {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	}
+}
+
+.title {
+	margin: 0 0 var(--semantic-dimension-space-gap-small);
+	font-size: inherit;
+	font-weight: 500;
+}
+
+.day {
+	margin: var(--semantic-dimension-space-gap-large) 0 var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.day:first-of-type {
+	margin-block-start: 0;
+}
+
+.list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-medium));
+	padding: var(--semantic-dimension-space-padding-medium);
+	border-radius: var(--semantic-dimension-radius-medium);
+	color: inherit;
+	text-decoration: none;
+}
+
+.row:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.row:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.window .day {
+	margin-block-end: var(--semantic-dimension-space-gap-medium);
+}
+
+.time {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+	align-self: center;
+}
+
+.recap {
+	display: -webkit-box;
+	grid-column: 1;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.window {
+	margin: 0;
+	min-inline-size: 0;
+}
+
+.frame {
+	position: relative;
+	display: block;
+	inline-size: fit-content;
+	max-inline-size: 100%;
+	border-radius: 10px;
+	line-height: 0;
+	box-shadow:
+		0 0 0 1px var(--semantic-color-border-edge),
+		0 12px 32px rgb(0 0 0 / 22%);
+}
+
+.frame img {
+	max-inline-size: 100%;
+	max-block-size: 30rem;
+	border-radius: inherit;
+}
+
+.live .frame {
+	outline: 3px solid var(--skydeck-ring);
+	outline-offset: 3px;
+}
+
+.ring {
+	position: absolute;
+	inline-size: 26px;
+	block-size: 26px;
+	margin: -13px 0 0 -13px;
+	border: 3px solid var(--skydeck-ring);
+	border-radius: 50%;
+	box-shadow:
+		0 0 0 1.5px rgb(255 255 255 / 90%),
+		inset 0 0 0 1.5px rgb(255 255 255 / 90%);
+	pointer-events: none;
+}
+
+.caption {
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-start: var(--semantic-dimension-space-gap-xx-large);
+	padding-block-start: var(--semantic-dimension-space-gap-medium);
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.foot > :last-child {
+	margin-inline-start: auto;
+}

@@ -219,10 +219,10 @@ export function ComputerScreen({ held }: ThingViewProps<typeof ComputerKind, typ
 	);
 }
 
-const isReady = ({ driver, accessibility, screen }: SetupState) => driver === "ready" && accessibility && screen;
+export const isReady = ({ driver, accessibility, screen }: SetupState) => driver === "ready" && accessibility && screen;
 
 /** What this Mac still needs, one thing at a time; nothing once it has it all. */
-function Checklist({
+export function Checklist({
 	setup,
 	pending,
 	install,

@@ -18,6 +18,8 @@ Everything said near your Mac during a live session is taken as a direction. Spe
 
 Each live session gets its own thread, named after what you did. Start another within ten minutes and it continues in the same thread. Say "new live session" to begin a new one.
 
+The Skydeck space opens on its own page: how to start talking, what each session got done, and the last window the agent saw. To type instead, click **Type instead**.
+
 If your Computer belongs to one chat, live sessions stay with that chat. **Set up the Skydeck space** in the Computer gives them threads of their own, and moves the voice, the allowed apps and full control there.
 
 ### With a chat

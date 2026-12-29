@@ -15,7 +15,7 @@ export async function pluginCopy(): Promise<string> {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "skydeck-plugin-")));
 	after(() => rm(dir, { recursive: true, force: true }));
 	for (const name of await readdir(ROOT, { recursive: true })) {
-		if (/^(node_modules|test|\.git)\b/.test(name) || !/\.(ts|tsx|json)$/.test(name)) continue;
+		if (/^(node_modules|test|\.git)\b/.test(name) || !/\.(ts|tsx|json|css)$/.test(name)) continue;
 		await cp(join(ROOT, name), join(dir, name));
 	}
 	return dir;

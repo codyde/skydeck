@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { inAWord } from "../pilot.ts";
+import { dayOf, firstLine, LAST_SESSION, lastRecap } from "../recaps.ts";
 import { isStandIn, standIn, titleOf } from "../titles.ts";
 import { mended, ownWords, vocabulary } from "../words.ts";
 
@@ -57,4 +58,18 @@ it("puts the person's own words right, whatever their file holds", () => {
 	assert.equal(mended("two light houses", [], own), "two light houses", "whole words only");
 	assert.ok(vocabulary({ apps: [], seen: [], models: [], own }).includes("Lighthouse"));
 	for (const text of ["", "[]", "null", "nope"]) assert.deepEqual(ownWords(text), {});
+});
+
+it("lists a recap by its first line, in plain words, and a session by its day", () => {
+	assert.equal(firstLine("\n- **Web** failed on `PORT`.\n- Still open: it"), "Web failed on PORT.");
+	assert.equal(firstLine(""), "");
+	assert.ok(firstLine("a ".repeat(200)).length <= 180);
+	assert.equal(lastRecap(`${LAST_SESSION}- Found it.\n- More\nUser: hi`), "Found it.");
+	assert.equal(lastRecap("User: hi"), "");
+	const noon = new Date(2026, 5, 10, 12).getTime();
+	const hour = 3_600_000;
+	assert.deepEqual(
+		[noon - hour, noon - 13 * hour, noon - 40 * hour].map((at) => dayOf(at, noon)),
+		["today", "yesterday", "earlier"],
+	);
 });

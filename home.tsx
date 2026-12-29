@@ -1,0 +1,310 @@
+// The Skydeck space's own page: how to start talking, what the sessions there got done, and the window last seen.
+import { Button, ButtonLink } from "@earendil-works/elanor-react";
+import { type IdOf, idOf, type SelectionRow } from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import {
+	ErrorLine,
+	type Held,
+	homePath,
+	navigate,
+	useAction,
+	useHeld,
+	useLinks,
+	useMessages,
+	useSelection,
+	useThing,
+	useThings,
+	type WorkspaceViewProps,
+} from "@earendil-works/pi-roam/v1/web";
+import { Fragment, type ReactNode } from "react";
+import { Checklist, isReady } from "./computer-view.tsx";
+import { ComputerKind, SpaceSessions, VoicePage } from "./contract.ts";
+import styles from "./home.module.css";
+import { messages } from "./messages.ts";
+import { dayOf } from "./recaps.ts";
+import { isStandIn } from "./titles.ts";
+
+const READ = ["paused", "apps", "shot", "activity", "full", "voice", "voiceNote", "setup", "recaps"] as const;
+const VOICE = ["mine", "live"] as const;
+const NOWHERE = {};
+
+type Computer = Held<typeof ComputerKind.contract, typeof READ>;
+
+export function SkydeckHome({ workspace }: WorkspaceViewProps) {
+	const things = useThings(workspace, { kind: ComputerKind, from: "here" });
+	const row = things.kind === "ready" ? things.rows[0] : undefined;
+	const hold = useThing(ComputerKind, workspace, row === undefined ? undefined : idOf(ComputerKind, row), READ);
+	const { t } = useMessages(messages);
+	if (things.kind === "ready" && row === undefined)
+		return (
+			<div className={styles.home} data-skydeck-home>
+				<div className={styles.head}>
+					<h1 className={styles.say}>{t("homeNoComputer")}</h1>
+				</div>
+				<Sessions recaps={[]} workspace={workspace} />
+			</div>
+		);
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind !== "ready") return null;
+	return <Deck computer={idOf(ComputerKind, row!)!} held={hold.held} workspace={workspace} />;
+}
+
+function Deck({
+	held,
+	computer,
+	workspace,
+}: {
+	readonly held: Computer;
+	readonly computer: IdOf<typeof ComputerKind>;
+	readonly workspace: WorkspaceViewProps["workspace"];
+}) {
+	const { apps, shot, activity, full, setup, recaps } = held.data;
+	const { edit } = held.can;
+	const editing = useAction(held);
+	const links = useLinks();
+	const { t } = useMessages(messages);
+	const voice = useHeld(VoicePage, NOWHERE, VOICE);
+	const live = voice.kind === "ready" && voice.held.data.live;
+	const settings = links.href({ kind: "thing", workspace, thing: computer });
+	return (
+		<div className={`${styles.home} ${live ? styles.live : ""}`} data-skydeck-home={live ? "live" : ""}>
+			{isReady(setup) || setup.driver === "unknown" ? (
+				<Head held={held} voice={voice} workspace={workspace} />
+			) : (
+				<div className={styles.head}>
+					<Checklist
+						allow={edit && ((which) => void editing.run((ctx) => edit.allowDriver({ which }, ctx)))}
+						install={edit && (() => void editing.run((ctx) => edit.installDriver({}, ctx)))}
+						pending={editing.pending}
+						setup={setup}
+					/>
+					<ErrorLine text={editing.error} />
+				</div>
+			)}
+			<div className={styles.body}>
+				<Sessions live={live} recaps={recaps} workspace={workspace} />
+				{shot !== null && (
+					<figure className={styles.window}>
+						<h2 className={styles.day}>{t("homeLast")}</h2>
+						<div className={styles.frame}>
+							<img alt={t("screenshot", shot.app)} src={`data:image/jpeg;base64,${shot.image}`} />
+							{shot.mark !== null && (
+								<span
+									className={styles.ring}
+									style={{ left: `${shot.mark.x * 100}%`, top: `${shot.mark.y * 100}%` }}
+								/>
+							)}
+						</div>
+						<figcaption className={styles.caption}>
+							{shot.title === "" ? shot.app : `${shot.app}, ${shot.title}`}
+							{activity[0] !== undefined && ` · ${timeOf(activity[0].at)}`}
+						</figcaption>
+					</figure>
+				)}
+			</div>
+			<div className={styles.foot}>
+				<span>
+					{full
+						? t("homeFull")
+						: t(
+								"homeApps",
+								apps.map(({ name }) => name),
+							)}
+				</span>
+				<ButtonLink hierarchy="tertiary" href={settings}>
+					{t("homeSettings")}
+				</ButtonLink>
+			</div>
+		</div>
+	);
+}
+
+type VoiceHold = ReturnType<typeof useHeld<typeof VoicePage, typeof VOICE>>;
+
+/** What to do now: one sentence, and the button that does it. */
+function Head({
+	held,
+	voice,
+	workspace,
+}: {
+	readonly held: Computer;
+	readonly voice: VoiceHold;
+	readonly workspace: WorkspaceViewProps["workspace"];
+}) {
+	const { paused, voice: on, voiceNote } = held.data;
+	const { control, edit } = held.can;
+	const action = useAction(held);
+	const { t } = useMessages(messages);
+	const page = voice.kind === "ready" ? voice.held : undefined;
+	const { say, note, act } = ((): { say: ReactNode; note: string; act?: ReactNode } => {
+		if (paused)
+			return {
+				say: t("homeStopped"),
+				note: t("homeStoppedNote"),
+				act: control && (
+					<Button
+						data-skydeck-home-resume
+						hierarchy="primary"
+						onClick={() => action.run((ctx) => control.setPaused({ paused: false }, ctx))}
+						pending={action.pending}
+					>
+						{t("resume")}
+					</Button>
+				),
+			};
+		if (page?.data.live) return { say: t("homeLive"), note: t("homeLiveNote") };
+		if (!on)
+			return {
+				say: t("homeQuiet"),
+				note: t("homeQuietNote"),
+				act: edit && (
+					<Button
+						data-skydeck-home-voice
+						hierarchy="primary"
+						onClick={() => action.run((ctx) => edit.setVoice({ voice: true }, ctx))}
+						pending={action.pending}
+					>
+						{t("voiceTurnOn")}
+					</Button>
+				),
+			};
+		if (voiceNote !== "") return { say: voiceNote === "starting" ? t("voiceStarting") : voiceNote, note: "" };
+		return {
+			say: <Keyed text={t("homeReady")} />,
+			note: t("homeReadyNote"),
+			act: page?.data.mine && (
+				<Button
+					data-skydeck-home-live
+					hierarchy="primary"
+					onClick={() => action.run((ctx) => page.plain.goLive({}, ctx))}
+					pending={action.pending}
+				>
+					{t("homeGoLive")}
+				</Button>
+			),
+		};
+	})();
+	return (
+		<header className={styles.head}>
+			<h1 className={styles.say}>{say}</h1>
+			{note !== "" && <p className={styles.note}>{note}</p>}
+			<div className={styles.actions}>
+				{act}
+				{page?.data.live !== true && (
+					<Button
+						data-skydeck-home-type
+						hierarchy="secondary"
+						onClick={() => navigate(homePath(["~new", workspace], CodingApp))}
+					>
+						{t("homeType")}
+					</Button>
+				)}
+			</div>
+			<ErrorLine text={action.error} />
+		</header>
+	);
+}
+
+/** A sentence with the shortcut in it (`{keys}`) drawn as keys. */
+function Keyed({ text }: { readonly text: string }) {
+	const [before, after] = text.split("{keys}");
+	return (
+		<>
+			{before}
+			<span className={styles.keys}>
+				<kbd title="Control">⌃</kbd>
+				<kbd title="Option">⌥</kbd>
+				<kbd>Space</kbd>
+			</span>
+			{after}
+		</>
+	);
+}
+
+type Recap = Computer["data"]["recaps"][number];
+
+/** The sessions here, newest first, each with what came of it. */
+function Sessions({
+	workspace,
+	recaps,
+	live = false,
+}: {
+	/** Whether a live session runs: its thread is the newest. */
+	readonly live?: boolean;
+	readonly workspace: WorkspaceViewProps["workspace"];
+	readonly recaps: readonly Recap[];
+}) {
+	const hold = useSelection(SpaceSessions, { workspace });
+	const links = useLinks();
+	const action = useAction();
+	const { t } = useMessages(messages);
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind !== "ready") return null;
+	const now = Date.now();
+	const days = (["today", "yesterday", "earlier"] as const)
+		.map((day) => ({ day, rows: hold.rows.filter((row) => dayOf(row.touchedAt, now) === day) }))
+		.filter(({ rows }) => rows.length > 0);
+	return (
+		<section>
+			{days.length === 0 && (
+				<>
+					<h2 className={styles.title}>{t("homeFirst")}</h2>
+					<p className={styles.note}>{t("homeFirstNote")}</p>
+				</>
+			)}
+			{days.map(({ day, rows }) => (
+				<Fragment key={day}>
+					<h2 className={styles.day}>{t(day)}</h2>
+					<ul className={styles.list}>
+						{rows.map((row) => (
+							<Session
+								day={day}
+								href={links.href({ kind: "workspace", workspace: row.row as WorkspaceViewProps["workspace"] })}
+								key={row.row}
+								name={
+									isStandIn(row.name) ? t(live && row === hold.rows[0] ? "homeThis" : "homeUnnamed") : row.name
+								}
+								recap={recaps.find(({ session }) => session === (row.row as string))}
+								row={row}
+							/>
+						))}
+					</ul>
+				</Fragment>
+			))}
+			{hold.moreAfter && (
+				<Button hierarchy="tertiary" onClick={() => action.run((ctx) => hold.more(ctx))} pending={action.pending}>
+					{t("homeMore")}
+				</Button>
+			)}
+		</section>
+	);
+}
+
+function Session({
+	row,
+	name,
+	recap,
+	href,
+	day,
+}: {
+	readonly row: Pick<SelectionRow, "touchedAt">;
+	readonly name: string;
+	readonly recap: Recap | undefined;
+	readonly href: string;
+	readonly day: "today" | "yesterday" | "earlier";
+}) {
+	return (
+		<li>
+			<a className={styles.row} data-skydeck-home-session href={href}>
+				<span className={styles.name}>{name}</span>
+				<time className={styles.time} dateTime={new Date(row.touchedAt).toISOString()}>
+					{day === "earlier" ? dateOf(row.touchedAt) : timeOf(row.touchedAt)}
+				</time>
+				{recap !== undefined && recap.line !== "" && <span className={styles.recap}>{recap.line}</span>}
+			</a>
+		</li>
+	);
+}
+
+const timeOf = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const dateOf = (at: number) => new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });

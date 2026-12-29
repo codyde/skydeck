@@ -14,6 +14,7 @@ import {
 import type { KnownSettings, OpenHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { LiveBriefing, LiveSummary } from "./contract.ts";
 import { skydeckPlugin } from "./plugin.ts";
+import { LAST_SESSION } from "./recaps.ts";
 
 /** What directs the Mac in a live session, fast and right enough in the cases tried; in order. None held: the main one's. */
 const DIRECTED = [
@@ -179,7 +180,7 @@ async function recently(open: OpenHarness, main: ConversationId, context: Contex
 		context,
 	);
 	const last = page.items.find((entry) => LiveSummary.is(entry));
-	const kept = last !== undefined && LiveSummary.is(last) ? `The last live session: ${last.data.summary}` : "";
+	const kept = last !== undefined && LiveSummary.is(last) ? `${LAST_SESSION}${last.data.summary}` : "";
 	const lines: string[] = [];
 	let room = CONTEXT_MAX - kept.length;
 	for (const entry of page.items) {

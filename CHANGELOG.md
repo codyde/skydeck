@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.12.0]
+
+- The Skydeck space has a page of its own: how to start talking, what each session got done, and the last window seen, with the blue ring from the Mac. A space made before gets it too, once; **Opens with** in its Settings changes it.
+
 ## [0.11.1]
 
 - **New Computer** in the sidebar's ⋯, beside **+ New**: one click makes it and opens it. The README said the wrong place.

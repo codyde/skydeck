@@ -22,6 +22,8 @@ const ANSWERS = {
 		snapshot_id: "s00000001",
 		window_title: "My note",
 		window_bounds: { x: 0, y: 0, width: 100, height: 100 },
+		screenshot_width: 1200,
+		screenshot_height: 760,
 		elements: [{ element_index: 1, element_token: "s00000001:1", role: "AXButton", label: "Groceries" }],
 		tree_markdown: "- [1] AXButton (Groceries)",
 	},
@@ -29,6 +31,11 @@ const ANSWERS = {
 createInterface({ input: process.stdin }).on("line", (line) => {
 	const { id, params } = JSON.parse(line);
 	if (id === undefined) return;
-	const result = { structuredContent: ANSWERS[params?.name] ?? {}, content: [] };
+	const picture = params?.name === "get_window_state" ? process.env.SKYDECK_TEST_PICTURE : undefined;
+	const content =
+		picture === undefined
+			? []
+			: [{ type: "image", mimeType: "image/jpeg", data: readFileSync(picture).toString("base64") }];
+	const result = { structuredContent: ANSWERS[params?.name] ?? {}, content };
 	process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`);
 });

@@ -22,6 +22,7 @@ import {
 	viewer,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
 
@@ -260,8 +261,12 @@ const ComputerKindV4 = ComputerKindV3.evolve((e) =>
 		}),
 );
 
+/** What came of a live session, as the space's page lists it: its thread, and its recap's first line. */
+export const Recap = obj({ session: str(), line: str({ max: 200 }), at: num() });
+export type Recap = Static<typeof Recap>;
+
 /** Version 5: what this Mac still needs, and getting it. */
-export const ComputerKind = ComputerKindV4.evolve((e) =>
+const ComputerKindV5 = ComputerKindV4.evolve((e) =>
 	e
 		.addState("setup", SetupState)
 		.addMethod("installDriver", obj({}), nul())
@@ -284,17 +289,37 @@ export const ComputerKind = ComputerKindV4.evolve((e) =>
 		}),
 );
 
+/** Version 6: what came of the live sessions, for the space's page. */
+export const ComputerKind = ComputerKindV5.evolve((e) =>
+	e.addState("recaps", arr(Recap)).changeTick("read", {
+		gives: ["paused", "ask", "apps", "shot", "activity", "full", "voice", "voiceNote", "place", "setup", "recaps"],
+	}),
+);
+
+/** The Skydeck space's own page. */
+export const HomeView = skydeckPlugin.view("home");
+
+/** The sessions right in a space, the newest first. */
+export const SpaceSessions = skydeckPlugin.selection("space-sessions", {
+	kinds: [SessionWorkspace],
+	depth: "here",
+	sort: [{ by: "touchedAt", dir: "desc" }],
+});
+
 /**
  * Voice as the pages of the person who has it see it: whether they may go live from a chat, the chat the live session
  * is for (`""`: none), and a session to bring up (`count` rises with each).
  */
 export const VoicePage = skydeckPlugin.remote("voice-page", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { mine: bool(), live: bool(), tied: str(), show: obj({ session: str(), count: int() }) },
-	methods: { goLive: method(obj({ session: SessionId })) },
+	methods: {
+		/** Without a session: where the voice's live sessions go by themselves. */
+		goLive: method(obj({ session: opt(SessionId) })),
+	},
 });
 
 /** What a live session's conversation begins with: how to go about it, and what the main chat was about (`about`). */

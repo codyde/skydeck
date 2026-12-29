@@ -15,7 +15,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import { Ahead, App, Ask, ComputerId, ComputerKind, Entry, METHODS, Shot } from "./contract.ts";
+import { Ahead, App, Ask, ComputerId, ComputerKind, Entry, METHODS, Recap, Shot } from "./contract.ts";
 import { Desk, Refused } from "./desk.ts";
 import { type Driver, DriverError } from "./driver.ts";
 import { hud } from "./hud.ts";
@@ -39,6 +39,14 @@ export const Full = skydeckPlugin.thingValue(ComputerKind, "full-control", {
 	empty: false,
 });
 
+/** What came of the live sessions had with a computer, the newest first. */
+export const Recaps = skydeckPlugin.thingValue(ComputerKind, "recaps", {
+	version: 1,
+	schema: arr(Recap),
+	empty: [],
+});
+const RECAPS_MAX = 100;
+
 const ACTIVITY_MAX = 60;
 /** A computer's work: the kind's own members, checked for the caller by the kind (`server.ts`). */
 export const Work = skydeckPlugin.local("work", {
@@ -51,6 +59,8 @@ export const Work = skydeckPlugin.local("work", {
 		shot: union([Shot, nul()]),
 		activity: arr(Entry),
 		full: bool(),
+		recaps: arr(Recap),
+		addRecap: method(Recap),
 		...METHODS,
 		/** Ahead of a person still speaking (`pilot.ts` alone calls these): the apps they may name, one opened, one thing in it. */
 		appNames: method(undefined, arr(str())),
@@ -66,6 +76,7 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Dr
 	host.serve(Work, ({ computer }, self) => {
 		const settings = Settings.at(self, computer);
 		const full = Full.at(self, computer);
+		const recaps = Recaps.at(self, computer);
 		const shot = self.writable<Shot | null>(null);
 		const activity = self.writable<readonly Entry[]>([]);
 		const driver = self.open(
@@ -93,6 +104,15 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Dr
 			ask: self.derive([settings.value], ([value]) => value.ask),
 			apps: self.derive([settings.value], ([value]) => value.apps),
 			full: self.derive([full.value], ([value]) => value),
+			recaps: self.derive([recaps.value], ([value]) => value),
+			// One a thread: going on in it says what came of it last.
+			addRecap: async (recap, ctx) => {
+				await recaps.update(
+					(now) => [recap, ...now.filter(({ session }) => session !== recap.session)].slice(0, RECAPS_MAX),
+					ctx,
+				);
+				return null;
+			},
 			shot: self.derive([shot], ([value]) => value),
 			activity: self.derive([activity], ([value]) => [...value]),
 			appNames: () => said(() => desk.apps()),

@@ -64,13 +64,14 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { type Ahead, ComputerId, ComputerKind, Spoken, VoicePage } from "./contract.ts";
+import { type Ahead, ComputerId, ComputerKind, HomeView, SpaceSessions, Spoken, VoicePage } from "./contract.ts";
 import { APP, FOLDER, haveHelper, helperInstalled, TEST } from "./helper-app.ts";
 import { type HudMessage, hud } from "./hud.ts";
 import { Work } from "./live.ts";
 import { Lookout } from "./lookout-contract.ts";
 import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
+import { firstLine, lastRecap } from "./recaps.ts";
 import { appSaid, mayOpen, scoutAsk, scoutStep, siteSaid } from "./scout.ts";
 import { isStandIn, standIn, titleAsk } from "./titles.ts";
 import { mended, type OwnWords, ownWords, vocabulary } from "./words.ts";
@@ -83,6 +84,9 @@ const Voice = obj({
 	/** The chat it is for, or the space each live session gets a thread in: one of the two. */
 	session: opt(SessionId),
 	space: opt(WorkspaceId),
+
+	/** Its space was given Skydeck's page. */
+	home: opt(bool()),
 });
 type Voice = Static<typeof Voice>;
 
@@ -105,7 +109,7 @@ export const Pilot = skydeckPlugin.local("pilot", {
 		tied: str(),
 		show: obj({ session: str(), count: int() }),
 		/** Starts a live session for chat `session`, for the voice's person. */
-		goLive: method(obj({ session: SessionId, person: PersonId })),
+		goLive: method(obj({ session: opt(SessionId), person: PersonId })),
 		/** Shows how session `session`'s run ends, while voice is on. */
 		follow: method(obj({ session: SessionId })),
 	},
@@ -128,6 +132,7 @@ const FRESH =
 const SEND_MS = 90_000;
 const SENDS = /\b(?:send|share|pass|post|put|give|forward|drop|add|tell|message)\b/i;
 const CHATS_MAX = 500;
+const RECAPS_BEFORE = 20;
 const LINE_MAX = 64 * 1024;
 
 const NOTHING = { session: "", count: 0 };
@@ -149,8 +154,14 @@ export async function renameSession(session: SessionId, name: string, ctx: Ctx<P
 	await at.setName({ name }, ctx);
 }
 
+/** Has a space open with Skydeck's page. */
+async function opensHome(space: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+	const at = withTicks(await ctx.get(Workspace, { workspace: space }), "rename");
+	await at?.setOpensWith({ opensWith: { kind: "view", view: HomeView } }, ctx);
+}
+
 export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
-	serveSelections(host, [Chats]);
+	serveSelections(host, [Chats, SpaceSessions]);
 	host.serve(
 		VoicePage,
 		(_params, principal, _admitted, self) => {
@@ -164,7 +175,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				show: self.derive([pilot.voice, pilot.show], ([value, show]) => (mine(value) ? show : NOTHING)),
 				goLive: ({ session }, ctx) => {
 					if (person === undefined) throw forbidden("skydeck: people only");
-					return pilot.goLive({ session, person }, ctx);
+					return pilot.goLive({ ...(session === undefined ? {} : { session }), person }, ctx);
 				},
 			};
 		},
@@ -537,6 +548,13 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					);
 				}
 				used(session);
+				const { value } = voice;
+				if (summary !== "" && value !== null) {
+					const recap = { session, line: firstLine(summary), at: Date.now() };
+					await asServer(async (ctx) =>
+						(await ctx.get(Work, { computer: value.computer })).addRecap(recap, ctx),
+					).catch((error: unknown) => log(`recap not listed: ${why(error)}`));
+				}
 				log(directions > 0 ? "live summary in the chat" : "live conversation closed, nothing said");
 				rmSync(paths().aside, { force: true });
 			} catch (error) {
@@ -614,6 +632,21 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				if (about !== "") await entitle(session, [], about);
 				// Left by a tap: nothing was ever said in it.
 				else if (session !== thread?.session) await removeThread(space, session).catch(() => undefined);
+			}
+		};
+
+		/** Lists what came of the sessions had before recaps were kept: once, the newest of them. */
+		const recapOld = async (space: WorkspaceId, computer: Voice["computer"]) => {
+			const chats = await asServer((ctx) => chatsIn(space, ctx)).catch(() => []);
+			for (const { session } of chats.slice(0, RECAPS_BEFORE)) {
+				while (!ended && (live || busy())) await wait(5_000);
+				if (ended) return;
+				await asServer(async (ctx) => {
+					const work = await ctx.get(Work, { computer });
+					if (work.recaps.value.some((each) => each.session === session)) return;
+					const line = lastRecap(await (await ctx.get(Lookout, { session })).recent(ctx));
+					if (line !== "") await work.addRecap({ session, line, at: 0 }, ctx);
+				}).catch((error: unknown) => log(`recap not listed: ${why(error)}`));
 			}
 		};
 
@@ -1034,6 +1067,23 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 						if (voice.value !== null) keep(voice.value.computer);
 						const space = voice.value?.space;
 						if (space !== undefined) setTimeout(() => void entitleOld(space), 4_000);
+						// A space from before it had a page: given it once, so another choice since stays.
+						if (space !== undefined && voice.value?.home !== true)
+							setTimeout(() => {
+								const now = voice.value;
+								if (ended || now === null || now.space !== space) return;
+								asServer((ctx) => opensHome(space, ctx)).then(
+									() => {
+										if (voice.value !== now) return;
+										const next = { ...now, home: true };
+										voice.set(next);
+										writeFileSync(kept, JSON.stringify(next), { mode: 0o600 });
+										log("the space has its page");
+										void recapOld(space, next.computer);
+									},
+									(error: unknown) => log(`the space kept its page: ${why(error)}`),
+								);
+							}, 2_000);
 					} catch (error) {
 						console.warn("skydeck: voice didn't start again", error);
 					}
@@ -1102,9 +1152,9 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				const now = voice.value;
 				if (now === null || now.person !== person) throw invalid("args", "skydeck: the voice isn't yours");
 				if (line === undefined) throw invalid("args", "skydeck: the Mac helper isn't connected");
-				if (!(await maySend(session, person, ctx)))
+				if (session !== undefined && !(await maySend(session, person, ctx)))
 					throw invalid("args", "skydeck: you may not write in that chat");
-				tied.set(session === now.session ? "" : session);
+				tied.set(session === undefined || session === now.session ? "" : session);
 				tell({ type: "go-live" });
 				return null;
 			},
@@ -1141,8 +1191,9 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					await own.setFull({ full: true }, ctx);
 					await old.setFull({ full: false }, ctx);
 				}
+				await opensHome(space, ctx);
 				await listen();
-				const next: Voice = { computer, person, name, space };
+				const next: Voice = { computer, person, name, space, home: true };
 				voice.set(next);
 				keep(computer);
 				writeFileSync(paths().kept, JSON.stringify(next), { mode: 0o600 });
