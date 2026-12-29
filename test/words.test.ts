@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { fontsIn } from "../fonts.ts";
 import { inAWord } from "../pilot.ts";
-import { asksToRemember, isSecret, preferencesPrompt } from "../preferences.ts";
+import { forgets, isSecret, isYes, preferencesPrompt, replaces, saysOutright } from "../preferences.ts";
 import { dayOf, firstLine, LAST_SESSION, lastRecap } from "../recaps.ts";
 import { isStandIn, standIn, titleOf } from "../titles.ts";
 import { mended, ownWords, vocabulary } from "../words.ts";
@@ -114,12 +114,30 @@ it("remembers at the person's word only, and never a secret", () => {
 	for (const words of [
 		"Remember that I use Apple Mail for email",
 		"from now on open links in Chrome",
-		"forget that",
-		"I prefer dark mode",
+		"Whenever I ask for my email, open Chrome",
 	])
-		assert.ok(asksToRemember(words), words);
-	for (const words of ["open Mail", "show me the last three emails", "scroll down"])
-		assert.ok(!asksToRemember(words), words);
+		assert.ok(saysOutright(words), words);
+	for (const words of ["open Mail", "show me the last three emails", "remember to vote"])
+		assert.ok(!saysOutright(words), words);
+	assert.deepEqual(["yes", "Yes.", "**yes**", "no", "", "I can't say yes"].map(isYes), [
+		true,
+		true,
+		true,
+		false,
+		false,
+		false,
+	]);
+	const [mail, short] = ["Use Apple Mail for email", "Keep messages short"];
+	for (const words of [
+		"forget the apple mail one",
+		"forget that I use Apple Mail",
+		"clear all my preferences",
+		"forget everything",
+	])
+		assert.ok(forgets([words], mail), words);
+	assert.ok(!forgets(["forget the apple mail one"], short), "only the one they mean");
+	assert.ok(!forgets(["forget it, scroll down"], mail) && !forgets(["show my email"], mail));
+	assert.ok(replaces(mail, "Use Gmail for email") && !replaces(short, "Use Gmail for email"));
 	for (const text of ["my password is hunter2", "PIN: 4821", "card 4111 1111 1111 1111"])
 		assert.ok(isSecret(text), text);
 	for (const text of [

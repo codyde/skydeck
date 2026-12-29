@@ -20,6 +20,7 @@ import { DIRECTED, pick, SCOUTS } from "./choices.ts";
 import { Lookout } from "./lookout-contract.ts";
 import { KeptModels } from "./models-kept.ts";
 import { skydeckPlugin } from "./plugin.ts";
+import { isYes, KEEP_PROMPT, keepAsk } from "./preferences.ts";
 import { SCOUT_PROMPT } from "./scout.ts";
 import { TITLE_PROMPT, titleOf } from "./titles.ts";
 
@@ -28,6 +29,7 @@ const HOLD_MS = 2_000;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const THINK_MS = 2_500;
 const TITLE_MS = 15_000;
+const KEEP_MS = 6_000;
 
 type ModelsNow = Parameters<Parameters<typeof defineTask>[0]["phases"][string]>[1]["models"];
 
@@ -169,6 +171,15 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 					// Said, not left as a silent nothing: that went unseen for a day.
 					if (scout === undefined) throw new Error(`no scout among ${now?.getModels().length ?? 0} models`);
 					return answerOf(now, scout, SCOUT_PROMPT, ask, THINK_MS, ctx);
+				},
+				keeps: async ({ said, rule }, ctx) => {
+					const now = await kept.with((each) => scoutOf(each) !== undefined);
+					const scout = scoutOf(now);
+					if (scout === undefined) return "unknown";
+					const answer = await answerOf(now, scout, KEEP_PROMPT, keepAsk(said, rule), KEEP_MS, ctx).catch(
+						() => "",
+					);
+					return answer === "" ? "unknown" : isYes(answer) ? "yes" : "no";
 				},
 				title: async ({ ask }, ctx) => {
 					const now = await kept.with((each) => scoutOf(each) !== undefined);

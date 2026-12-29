@@ -211,7 +211,7 @@ function remember(held: Held) {
 		...defineTool({
 			name: REMEMBER,
 			description:
-				"Only when the user just told you to remember how they like something, or to forget it: `add`, one preference in " +
+				'When the user just told you how they like something from now on ("remember that …", "when I ask for …, do …"), or to forget it: `add`, one preference in ' +
 				'their words as a plain rule ("Use Apple Mail for email"); `remove`, the numbers of those to forget, as listed ' +
 				"in your instructions (all of them to clear everything). To change one, remove it and add the new one. Never " +
 				"codes, passwords, or what is only for now.",

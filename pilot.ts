@@ -74,7 +74,7 @@ import { type HudMessage, hud } from "./hud.ts";
 import { Work } from "./live.ts";
 import { Lookout } from "./lookout-contract.ts";
 import { skydeckPlugin } from "./plugin.ts";
-import { asksToRemember } from "./preferences.ts";
+import { forgets, replaces, saysOutright } from "./preferences.ts";
 import { firstLine, lastRecap } from "./recaps.ts";
 import { appSaid, mayOpen, scoutAsk, scoutStep, siteSaid } from "./scout.ts";
 import { isStandIn, standIn, titleAsk } from "./titles.ts";
@@ -888,6 +888,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 
 		/** What they said last: a send to another chat has to be what they just asked for. */
 		let lastSaid = { words: "", at: 0 };
+		/** What they said lately, oldest first: one wish may come in two directions. */
+		let recently: { readonly words: string; readonly at: number }[] = [];
 		const said = async (words: string, typed = false) => {
 			const now = voice.value;
 			if (now === null || words.trim() === "") return;
@@ -902,6 +904,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				return;
 			}
 			lastSaid = { words, at: Date.now() };
+			recently = [...recently, lastSaid].slice(-3);
 			direction = { at: Date.now(), stepped: false };
 			if (directed) {
 				aside ??= openAside(sessionFor(now));
@@ -1302,12 +1305,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			remember: async ({ computer, add, remove }, ctx) => {
 				const now = voice.value;
 				// Their own words, by voice or typed on the Deck: what stays for good is never a window's to say.
-				if (
-					now === null ||
-					now.computer !== computer ||
-					Date.now() - lastSaid.at > SEND_MS ||
-					!asksToRemember(lastSaid.words)
-				) {
+				const own = recently.filter(({ at }) => Date.now() - at < SEND_MS).map(({ words }) => words);
+				if (now === null || now.computer !== computer || own.length === 0) {
 					throw invalid(
 						"args",
 						"skydeck: only right after the user said so over their apps. Here they can write it under Preferences on the Skydeck page",
@@ -1315,8 +1314,30 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				}
 				const work = await ctx.get(Work, { computer });
 				const before = await until(work.preferences, () => true, ctx);
-				const ids = (remove ?? []).flatMap((at) => before[at - 1]?.id ?? []);
-				if (ids.length > 0) await work.dropPreferences({ ids }, ctx);
+				const removed = [...new Set(remove ?? [])].flatMap((at) => before[at - 1] ?? []);
+				if (add !== undefined) {
+					const judged =
+						lately === undefined
+							? "unknown"
+							: await (await ctx.get(Lookout, { session: lately })).keeps({ said: own, rule: add }, ctx);
+					if (judged === "no" || (judged === "unknown" && !own.some(saysOutright))) {
+						log(
+							`preference refused: ${judged === "no" ? "their words don't ask for it" : "nobody could judge it"}`,
+						);
+						throw invalid(
+							"args",
+							"skydeck: their words don't ask for exactly this to be kept. Keep what they said and no more, or ask them whether to remember it",
+						);
+					}
+				}
+				const wrong = removed.find(
+					({ text }) => !forgets(own, text) && (add === undefined || !replaces(text, add)),
+				);
+				if (wrong !== undefined) {
+					log("preference kept: their words don't ask to forget it");
+					throw invalid("args", `skydeck: they didn't ask to forget “${wrong.text}”. Nothing was changed`);
+				}
+				if (removed.length > 0) await work.dropPreferences({ ids: removed.map(({ id }) => id) }, ctx);
 				if (add !== undefined) await work.prefer({ text: add, how: "said" }, ctx);
 				return { count: (await until(work.preferences, () => true, ctx)).length };
 			},

@@ -1,6 +1,6 @@
 // The scout's contract: served on a session's worker, where its models are (`lookout.ts`), and asked by the server
 // (`pilot.ts`), which is why it stands apart from the worker's code.
-import { arr, int, method, obj, Session, SessionId, str } from "@earendil-works/pi-roam/v1";
+import { arr, int, method, obj, oneOf, Session, SessionId, str } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { skydeckPlugin } from "./plugin.ts";
 
@@ -22,6 +22,8 @@ export const Lookout = skydeckPlugin.remote("lookout", {
 		warm: method(),
 		/** A name for what `ask` tells, by a small cheap model; `""`: none. */
 		title: method(obj({ ask: str({ max: 20_000 }) }), str()),
+		/** Whether the person's words ask for `rule` to be kept, by the small model; `"unknown"`: none could say. */
+		keeps: method(obj({ said: arr(str()), rule: str() }), oneOf("yes", "no", "unknown")),
 		/** How the session's models are called, newest first. */
 		terms: method(undefined, arr(str())),
 		/** Opens a live session's own conversation, named `name`. */

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.18.1]
+
+- Preferences take any way of saying it: "when I ask for my email, open Chrome and go to Gmail" was refused for lacking a word like "remember". A small model now judges your words, and refuses a rule that says more than you did.
+- Forgetting one needs you to name what it is about, or to say all of them.
+
 ## [0.18.0]
 
 - **Preferences**: say "remember that I use Apple Mail for email" over your apps, or write one on the Skydeck page. Every session goes by them. Each shows when it was added, with **Remove**, and **Clear all** clears them; "forget that" works too.
