@@ -9,6 +9,7 @@ npm install
 npm run check
 npm test
 npm run test:page
+helper/test.sh
 ```
 
 It needs Node 26.15.1 or later. To run your copy in Pi, add its folder under **Plugins**, **Add plugin**. The tests use stand-ins and never touch your Mac's apps.

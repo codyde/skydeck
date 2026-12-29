@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.16.0]
+
+- **Keeps background voices out** of live sessions: a television or someone across the room is mostly quieter than you, and what is clearly quieter no longer counts. Hold ⌃⌥Space and say a sentence once, so it knows how loud you are.
+- Apple's voice processing quiets the room, and **Voice Isolation…** in Skydeck's menu does more.
+- The Deck's ring moves only for the voice that counts.
+
 ## [0.15.3]
 
 - A live session in a thread just made waits for its settings, and opens.

@@ -2,9 +2,10 @@
 // short pause, and it goes on until it is ended (⌃⌥Space again, Esc twice, Stop, or saying "stop listening"). Hold
 // ⌃⌥Space instead to say one thing. It shows what the agent does and stops it. It decides nothing and clicks nothing:
 // what was said, and Stop, go to the plugin in Pi, which knows who may ask what.
+import AVFoundation
 import AppKit
 
-final class Helper: NSObject, NSApplicationDelegate {
+final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 	private let link: Link
 	private let ears = Ears()
 	private let deck = Deck()
@@ -14,6 +15,8 @@ final class Helper: NSObject, NSApplicationDelegate {
 	private let talk = TalkKey()
 	private let escape = EscapeWatch()
 	private var status: NSStatusItem?
+	private var tuneItem: NSMenuItem?
+	private var isolateItem: NSMenuItem?
 	private var downAt = Date.distantPast
 	private var held = false
 	private var live = false
@@ -66,7 +69,7 @@ final class Helper: NSObject, NSApplicationDelegate {
 		escape.onOnce = { [weak self] in if let self, self.ears.listening, !self.live { self.forget() } }
 		escape.onTwice = { [weak self] in self?.stop() }
 		menu()
-		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.15.0"]) }
+		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.16.0"]) }
 		link.onClosed = { [weak self] in self?.quiet() }
 		link.onGone = { NSApp.terminate(nil) }
 		link.onMessage = { [weak self] in self?.told($0) }
@@ -74,6 +77,7 @@ final class Helper: NSObject, NSApplicationDelegate {
 		if !talk.register() { say(.problem, "Another app uses ⌃⌥Space, so Skydeck can't listen for it", for: 8) }
 		Ears.allowed { [weak self] missing in
 			self?.ready = missing == nil
+			if missing == nil { self?.ears.ready() }
 			self?.link.send(["type": "ready", "missing": missing ?? ""])
 			self?.say(missing == nil ? .done : .problem, missing ?? "Tap ⌃⌥Space and start directing. Esc twice stops.", for: 6)
 		}
@@ -87,6 +91,14 @@ final class Helper: NSObject, NSApplicationDelegate {
 		menu.addItem(withTitle: "Hold it to say one thing", action: nil, keyEquivalent: "")
 		menu.addItem(withTitle: "Type instead…", action: #selector(typeFromMenu), keyEquivalent: "").target = self
 		menu.addItem(.separator())
+		let filter = menu.addItem(withTitle: "Keep background voices out", action: #selector(toggleFilter), keyEquivalent: "")
+		filter.target = self
+		filter.state = ears.filters ? .on : .off
+		tuneItem = menu.addItem(withTitle: "", action: nil, keyEquivalent: "")
+		isolateItem = menu.addItem(withTitle: "Voice Isolation…", action: #selector(isolate), keyEquivalent: "")
+		isolateItem?.target = self
+		menu.addItem(.separator())
+		menu.delegate = self
 		menu.addItem(withTitle: "Stop the agent", action: #selector(stopFromMenu), keyEquivalent: "").target = self
 		menu.addItem(withTitle: "Turn voice off", action: #selector(off), keyEquivalent: "").target = self
 		item.menu = menu
@@ -95,6 +107,21 @@ final class Helper: NSObject, NSApplicationDelegate {
 
 	@objc private func stopFromMenu() { stop() }
 	@objc private func typeFromMenu() { type() }
+	@objc private func toggleFilter(_ item: NSMenuItem) {
+		ears.filters.toggle()
+		item.state = ears.filters ? .on : .off
+	}
+	/// Only the person may choose it, in macOS's own panel, and only while the microphone is open.
+	@objc private func isolate() {
+		guard live else { return say(.stopped, "Start a live session first, then choose it", for: 5) }
+		AVCaptureDevice.showSystemUserInterface(.microphoneModes)
+	}
+	func menuWillOpen(_ menu: NSMenu) {
+		tuneItem?.title = ears.tuned ? "Tuned to your voice. Hold ⌃⌥Space and talk to tune it again" : "Hold ⌃⌥Space and say a sentence to tune it to you"
+		tuneItem?.isHidden = !ears.filters
+		isolateItem?.isHidden = !ears.filters
+		isolateItem?.state = AVCaptureDevice.preferredMicrophoneMode == .voiceIsolation ? .on : .off
+	}
 	@objc private func off() {
 		link.send(["type": "off"])
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
@@ -138,6 +165,7 @@ final class Helper: NSObject, NSApplicationDelegate {
 				self.rest()
 				return self.say(.problem, "I didn't catch that. Try again", for: 2.5)
 			}
+			self.ears.learnLevel()
 			self.link.send(["type": "said", "text": words])
 			self.request = words
 				self.doing = (.thinking, "Thinking…")
@@ -158,6 +186,7 @@ final class Helper: NSObject, NSApplicationDelegate {
 
 	private func goLive() {
 		live = true
+		ears.expectOthers(true)
 		spokeAt = Date()
 		request = ""
 		hintUntil = Date().addingTimeInterval(5)
@@ -324,7 +353,7 @@ final class Helper: NSObject, NSApplicationDelegate {
 		if let word, word.until > Date() { return deck.show(Card(mood: .done, top: request, main: word.text)) }
 		if live {
 			if hovered || hintUntil > Date() {
-				return deck.show(Card(mood: .listening, main: "Say what to do", below: "Click to type. ⌃⌥Space ends"))
+				return deck.show(Card(mood: .listening, main: "Say what to do", below: ears.filters && !ears.tuned ? "Others talking? Hold ⌃⌥Space and talk once to tune" : "Click to type. ⌃⌥Space ends"))
 			}
 			return deck.show(Card(mood: .listening, small: true))
 		}

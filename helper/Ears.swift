@@ -26,6 +26,65 @@ final class Ears {
 	var onPartial: ((String) -> Void)?
 	var onLevel: ((Float) -> Void)?
 
+	// Whose sound it is
+
+	/// On the audio thread, under `line`.
+	private var near = Near(level: UserDefaults.standard.object(forKey: "near-level") as? Float)
+	private var doorway = Doorway()
+	/// While they hold the shortcut it is them: nothing is held back, and their level is learnt.
+	private var certain = true
+	private var filtering = true
+	/// Seconds of sound heard: the time the levels are measured by.
+	private var clock: TimeInterval = 0
+
+	/// Whether background voices are kept out: Apple's voice processing, and what is quieter than the person.
+	var filters: Bool {
+		get { UserDefaults.standard.object(forKey: "filter-voices") as? Bool ?? true }
+		set {
+			UserDefaults.standard.set(newValue, forKey: "filter-voices")
+			ready()
+		}
+	}
+	/// Whether it knows how loud they are.
+	var tuned: Bool {
+		line.lock()
+		defer { line.unlock() }
+		return near.level != nil
+	}
+
+	/// Sets the microphone's processing up while it is closed: that takes half a second, too long once they speak.
+	func ready() {
+		guard !engine.isRunning, engine.inputNode.isVoiceProcessingEnabled != filters else { return }
+		let input = engine.inputNode
+		do {
+			try input.setVoiceProcessingEnabled(filters)
+			guard filters else { return }
+			// It would make every voice as loud as the next.
+			input.isVoiceProcessingAGCEnabled = false
+			// What they play goes on as loud as it is.
+			input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
+		} catch {
+			// This microphone can't: plain, then.
+			try? input.setVoiceProcessingEnabled(false)
+		}
+	}
+
+	/// From now on others may speak too (a live session), or it is them for certain again.
+	func expectOthers(_ others: Bool) {
+		line.lock()
+		certain = !others
+		near.forgetHeard()
+		line.unlock()
+	}
+
+	/// What they just said while holding the shortcut was understood: that is how loud they are.
+	func learnLevel() {
+		line.lock()
+		let level = near.learnt()
+		line.unlock()
+		if let level { UserDefaults.standard.set(level, forKey: "near-level") }
+	}
+
 	/// Asks for the two permissions once; answers what is missing, nil when nothing is.
 	static func allowed(_ done: @escaping (String?) -> Void) {
 		AVCaptureDevice.requestAccess(for: .audio) { microphone in
@@ -44,7 +103,12 @@ final class Ears {
 		guard !listening else { return nil }
 		if let why = begin() { return why }
 		let input = engine.inputNode
-		let format = input.outputFormat(forBus: 0)
+		var format = input.outputFormat(forBus: 0)
+		if format.sampleRate == 0 || format.channelCount == 0, input.isVoiceProcessingEnabled {
+			// Another microphone since, that can't be processed.
+			try? input.setVoiceProcessingEnabled(false)
+			format = input.outputFormat(forBus: 0)
+		}
 		guard format.sampleRate > 0, format.channelCount > 0 else {
 			cancel()
 			return "No microphone found"
@@ -69,18 +133,30 @@ final class Ears {
 		startedAt = Date()
 		changedAt = startedAt
 		loudAt = startedAt
+		line.lock()
+		filtering = filters
+		doorway = Doorway()
+		certain = true
+		near.forgetHeard()
+		line.unlock()
 		listening = true
 		recognize()
 		return nil
 	}
 
 	/// A piece of sound, on any thread.
-	func hear(_ buffer: AVAudioPCMBuffer) {
+	func hear(_ heard: AVAudioPCMBuffer) {
+		// Processed sound comes in many channels, all the same: the recognizer takes one.
+		guard let buffer = Ears.single(heard) else { return }
+		let decibels = Ears.decibels(of: buffer)
 		line.lock()
-		let request = self.request
+		clock += Double(buffer.frameLength) / buffer.format.sampleRate
+		let counts = certain || !filtering || near.counts(decibels, at: clock)
+		if certain { near.learn(decibels) }
+		for piece in certain || !filtering ? [buffer] : doorway.pass(buffer, counts: counts) { request?.append(piece) }
 		line.unlock()
-		request?.append(buffer)
-		let level = Ears.level(of: buffer)
+		// The ring moves for them alone, so they see who is heard.
+		let level = counts ? min(max((decibels + 50) / 40, 0), 1) : 0
 		DispatchQueue.main.async { [weak self] in
 			guard let self else { return }
 			if level > 0.35 { self.loudAt = Date() }
@@ -191,6 +267,8 @@ final class Ears {
 		request?.endAudio()
 		request = nil
 		line.unlock()
+		// What was chosen meanwhile, for the next time.
+		DispatchQueue.main.async { [weak self] in self?.ready() }
 	}
 
 	private func finish() {
@@ -208,11 +286,21 @@ final class Ears {
 		transcript = Transcript()
 	}
 
-	private static func level(of buffer: AVAudioPCMBuffer) -> Float {
-		guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return 0 }
+	private static func single(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+		if buffer.format.channelCount == 1 { return buffer }
+		guard let from = buffer.floatChannelData?[0],
+			let format = AVAudioFormat(standardFormatWithSampleRate: buffer.format.sampleRate, channels: 1),
+			let one = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameLength), let to = one.floatChannelData?[0]
+		else { return nil }
+		one.frameLength = buffer.frameLength
+		to.update(from: from, count: Int(buffer.frameLength))
+		return one
+	}
+
+	private static func decibels(of buffer: AVAudioPCMBuffer) -> Float {
+		guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return -100 }
 		var sum: Float = 0
 		for index in 0..<Int(buffer.frameLength) { sum += samples[index] * samples[index] }
-		let decibels = 20 * log10(max(sqrt(sum / Float(buffer.frameLength)), 0.000_01))
-		return min(max((decibels + 50) / 40, 0), 1)
+		return 20 * log10(max(sqrt(sum / Float(buffer.frameLength)), 0.000_01))
 	}
 }

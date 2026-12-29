@@ -31,6 +31,8 @@ It is in the **⋯** menu beside **+ New**, not under **+ New** itself. If it is
 
 **A click on Allow does nothing.** Clicks made by other programs, such as remote control or screen sharing, don't count. Answer in Pi instead.
 
+**It ignores me in a live session.** It may think you are a background voice. Hold ⌃⌥Space and say a sentence to tune it, or untick **Keep background voices out** in Skydeck's menu bar icon.
+
 **It keeps getting a name wrong.** Add it to [your own words](guide.md#words-it-hears-wrong).
 
 ## Report a problem

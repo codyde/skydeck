@@ -17,6 +17,7 @@ Pi's server keeps these, whatever the model says:
 
 - **It isn't a sandbox.** An agent with the bash tool can run programs on your Mac, Cua Driver included. Turn off its coding tools where that matters.
 - **Risk is judged by the names on screen.** An app that labels things oddly can get past it.
+- **It can mishear who is speaking.** Skydeck ignores voices clearly quieter than yours, but a TV or a person as loud as you is taken as you.
 - **Voice speaks as you.** Anyone who can use your Mac's keyboard can start a live session in your name.
 
 ## Where your data goes

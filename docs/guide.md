@@ -22,6 +22,16 @@ The dark strip under the menu bar shows what Skydeck hears and does. When nothin
 - **Answer a question:** it shows what the agent wants to do. Click **Allow** or **Don't**. You can say "no" out loud, but a yes is always a click. A question too long to show whole opens in Pi.
 - **Move it:** drag it left or right.
 
+### When a TV is on
+
+In a live session, Skydeck ignores voices that are clearly quieter than yours.
+
+1. **Tune it once:** hold ⌃⌥Space, say a sentence the way you normally do, and let go. Do it again if you move to another room or microphone.
+2. **Check it:** go live without speaking. The Deck's ring should stay still while the TV talks, and move when you do.
+3. **If the TV still gets in,** choose **Voice Isolation…** from Skydeck's menu bar icon during a live session, then pick Voice Isolation.
+
+It can't tell voices apart, only how loud they are. A TV about as loud as you gets through, so hold ⌃⌥Space while you talk instead: then it listens only while the keys are down. To turn this off, untick **Keep background voices out** in the same menu.
+
 ### Where they are kept
 
 Each live session gets its own thread, named after what you did. Start another within ten minutes and it continues in the same thread. Say "new live session" to begin a new one.
