@@ -59,6 +59,30 @@ type Running = {
 	readonly request: (method: string, params: object) => Promise<Message>;
 };
 
+/** What it answers while another call is under way: nothing was done, so asking again is safe. */
+const BUSY = /call is in progress|call still stopping|turn is in progress/i;
+const BUSY_MS = 4_000;
+
+/**
+ * Runs `work` when the calls before it are over, whoever's: Cua Driver takes one at a time and refuses the next. One
+ * refused all the same (another program's call is under way) is asked again for a moment.
+ */
+let before: Promise<unknown> = Promise.resolve();
+export function oneAtATime<T>(work: () => Promise<T>, most = BUSY_MS): Promise<T> {
+	const mine = before.then(async () => {
+		for (const until = Date.now() + most; ; ) {
+			try {
+				return await work();
+			} catch (error) {
+				if (!(error instanceof DriverError) || !BUSY.test(error.message) || Date.now() >= until) throw error;
+				await new Promise((resolve) => setTimeout(resolve, 60));
+			}
+		}
+	});
+	before = mine.catch(() => undefined);
+	return mine;
+}
+
 export function cuaDriver(): Driver {
 	let running: Promise<Running> | undefined;
 	let child: ChildProcessWithoutNullStreams | undefined;
@@ -118,35 +142,36 @@ export function cuaDriver(): Driver {
 	};
 
 	return {
-		async call(tool, args) {
-			const once = async (name: string, given: object): Promise<Answer> => {
-				running ??= start().catch((error: unknown) => {
-					running = undefined;
-					throw error;
-				});
-				const { request } = await running;
-				const { error, result } = await request("tools/call", { name, arguments: given });
-				const content = result?.content ?? [];
-				const text = content.map((each) => each.text ?? "").join("\n");
-				if (error !== undefined || result === undefined) throw new DriverError(error?.message ?? "No answer.");
-				if (result.isError === true) throw new DriverError(helped(text));
-				return {
-					structured: result.structuredContent ?? {},
-					text,
-					image: content.find(({ type }) => type === "image")?.data,
+		call: (tool, args) =>
+			oneAtATime(async () => {
+				const once = async (name: string, given: object): Promise<Answer> => {
+					running ??= start().catch((error: unknown) => {
+						running = undefined;
+						throw error;
+					});
+					const { request } = await running;
+					const { error, result } = await request("tools/call", { name, arguments: given });
+					const content = result?.content ?? [];
+					const text = content.map((each) => each.text ?? "").join("\n");
+					if (error !== undefined || result === undefined) throw new DriverError(error?.message ?? "No answer.");
+					if (result.isError === true) throw new DriverError(helped(text));
+					return {
+						structured: result.structuredContent ?? {},
+						text,
+						image: content.find(({ type }) => type === "image")?.data,
+					};
 				};
-			};
-			try {
-				return await once(tool, args);
-			} catch (error) {
-				// The driver's app outlives this process and closes the session with it: opened again, nothing was done yet.
-				const { session } = args as { readonly session?: string };
-				if (!(error instanceof DriverError && /start_session/.test(error.message)) || session === undefined)
-					throw error;
-				await once("start_session", { session });
-				return await once(tool, args);
-			}
-		},
+				try {
+					return await once(tool, args);
+				} catch (error) {
+					// The driver's app outlives this process and closes the session with it: opened again, nothing was done yet.
+					const { session } = args as { readonly session?: string };
+					if (!(error instanceof DriverError && /start_session/.test(error.message)) || session === undefined)
+						throw error;
+					await once("start_session", { session });
+					return await once(tool, args);
+				}
+			}),
 		reopen: (bundle) => new Promise((resolve) => execFile("/usr/bin/open", ["-g", "-b", bundle], () => resolve())),
 		close() {
 			child?.kill();

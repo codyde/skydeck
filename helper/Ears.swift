@@ -34,14 +34,26 @@ final class Ears {
 	/// While they hold the shortcut it is them: nothing is held back, and their level is learnt.
 	private var certain = true
 	private var filtering = true
+	/// How much of the sound of this opening counted.
+	private var pieces = 0
+	private var counted = 0
 	/// Seconds of sound heard: the time the levels are measured by.
 	private var clock: TimeInterval = 0
 
-	/// Whether background voices are kept out: Apple's voice processing, and what is quieter than the person.
+	/// Whether what is clearly quieter than the person is kept out.
 	var filters: Bool {
 		get { UserDefaults.standard.object(forKey: "filter-voices") as? Bool ?? true }
 		set {
 			UserDefaults.standard.set(newValue, forKey: "filter-voices")
+			ready()
+		}
+	}
+	/// Whether macOS's own voice processing is on too: Voice Isolation needs it. Only when they ask for it, as not every
+	/// Mac runs it cleanly.
+	var isolates: Bool {
+		get { UserDefaults.standard.bool(forKey: "isolate-voice") }
+		set {
+			UserDefaults.standard.set(newValue, forKey: "isolate-voice")
 			ready()
 		}
 	}
@@ -54,11 +66,11 @@ final class Ears {
 
 	/// Sets the microphone's processing up while it is closed: that takes half a second, too long once they speak.
 	func ready() {
-		guard !engine.isRunning, engine.inputNode.isVoiceProcessingEnabled != filters else { return }
+		guard !engine.isRunning, engine.inputNode.isVoiceProcessingEnabled != isolates else { return }
 		let input = engine.inputNode
 		do {
-			try input.setVoiceProcessingEnabled(filters)
-			guard filters else { return }
+			try input.setVoiceProcessingEnabled(isolates)
+			guard isolates else { return }
 			// It would make every voice as loud as the next.
 			input.isVoiceProcessingAGCEnabled = false
 			// What they play goes on as loud as it is.
@@ -77,12 +89,19 @@ final class Ears {
 		line.unlock()
 	}
 
-	/// What they just said while holding the shortcut was understood: that is how loud they are.
+	/// What they just said was understood: how loud it was says how loud they are.
 	func learnLevel() {
 		line.lock()
-		let level = near.learnt()
+		let level = near.learnt(certain: certain)
 		line.unlock()
 		if let level { UserDefaults.standard.set(level, forKey: "near-level") }
+	}
+
+	/// How loud they are taken to be, and the share of the sound that counted since the microphone opened.
+	var measured: (near: Float?, kept: Double) {
+		line.lock()
+		defer { line.unlock() }
+		return (near.level, pieces == 0 ? 1 : Double(counted) / Double(pieces))
 	}
 
 	/// Asks for the two permissions once; answers what is missing, nil when nothing is.
@@ -138,6 +157,8 @@ final class Ears {
 		doorway = Doorway()
 		certain = true
 		near.forgetHeard()
+		pieces = 0
+		counted = 0
 		line.unlock()
 		listening = true
 		recognize()
@@ -152,7 +173,9 @@ final class Ears {
 		line.lock()
 		clock += Double(buffer.frameLength) / buffer.format.sampleRate
 		let counts = certain || !filtering || near.counts(decibels, at: clock)
-		if certain { near.learn(decibels) }
+		if counts { near.learn(decibels) }
+		pieces += 1
+		if counts { counted += 1 }
 		for piece in certain || !filtering ? [buffer] : doorway.pass(buffer, counts: counts) { request?.append(piece) }
 		line.unlock()
 		// The ring moves for them alone, so they see who is heard.

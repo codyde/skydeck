@@ -24,13 +24,14 @@ The dark strip under the menu bar shows what Skydeck hears and does. When nothin
 
 ### When a TV is on
 
-In a live session, Skydeck ignores voices that are clearly quieter than yours.
+In a live session, Skydeck ignores voices that are clearly quieter than yours. It learns how loud you are as you talk and remembers it, so there is nothing to set up. The very first sentence may still come with some TV in it.
 
-1. **Tune it once:** hold ⌃⌥Space, say a sentence the way you normally do, and let go. Do it again if you move to another room or microphone.
-2. **Check it:** go live without speaking. The Deck's ring should stay still while the TV talks, and move when you do.
-3. **If the TV still gets in,** choose **Voice Isolation…** from Skydeck's menu bar icon during a live session, then pick Voice Isolation.
+- **To tune it at once,** hold ⌃⌥Space, say a sentence the way you normally do, and let go. Do that too if you move to another room or microphone.
+- **To check it,** go live without speaking. The Deck's ring should stay still while the TV talks, and move when you do.
+- **If the TV still gets in,** hold ⌃⌥Space while you talk instead of tapping it. Then it listens only while the keys are down.
+- **Or try Apple's Voice Isolation:** choose **Voice Isolation…** from Skydeck's menu bar icon, start a live session, and pick it in the panel. It doesn't work well on every Mac. Choose it again to turn it off.
 
-It can't tell voices apart, only how loud they are. A TV about as loud as you gets through, so hold ⌃⌥Space while you talk instead: then it listens only while the keys are down. To turn this off, untick **Keep background voices out** in the same menu.
+It can't tell voices apart, only how loud they are: a TV about as loud as you gets through. To turn this off, untick **Keep background voices out** in the same menu.
 
 ### Where they are kept
 

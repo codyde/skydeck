@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.1]
+
+- Apps open while you speak again: Cua Driver refuses a call while another is under way, and one refused as you began cost the whole sentence. Calls wait their turn now.
+- It learns how loud you are as you talk: nothing to tune first.
+- A live session is ready as it starts, not seconds after your first word.
+- Apple's voice processing is off unless you choose Voice Isolation.
+- `events.log` says how loud you are taken to be and how much of the sound counted.
+
 ## [0.16.0]
 
 - **Keeps background voices out** of live sessions: a television or someone across the room is mostly quieter than you, and what is clearly quieter no longer counts. Hold ⌃⌥Space and say a sentence once, so it knows how loud you are.

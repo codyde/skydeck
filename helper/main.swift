@@ -37,6 +37,8 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 	/// Until when a question says that a yes is a click.
 	private var nudged = Date.distantPast
 	private var hovered = false
+	/// They asked for Voice Isolation: macOS's panel comes with the next session.
+	private var choosing = false
 	/// Until when a session says how it works, before only the ring is left.
 	private var hintUntil = Date.distantPast
 
@@ -69,7 +71,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		escape.onOnce = { [weak self] in if let self, self.ears.listening, !self.live { self.forget() } }
 		escape.onTwice = { [weak self] in self?.stop() }
 		menu()
-		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.16.0"]) }
+		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.16.1"]) }
 		link.onClosed = { [weak self] in self?.quiet() }
 		link.onGone = { NSApp.terminate(nil) }
 		link.onMessage = { [weak self] in self?.told($0) }
@@ -111,16 +113,22 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		ears.filters.toggle()
 		item.state = ears.filters ? .on : .off
 	}
-	/// Only the person may choose it, in macOS's own panel, and only while the microphone is open.
+	/// macOS does it, and only the person may choose it: in macOS's own panel, while the microphone is open that way.
 	@objc private func isolate() {
-		guard live else { return say(.stopped, "Start a live session first, then choose it", for: 5) }
-		AVCaptureDevice.showSystemUserInterface(.microphoneModes)
+		if ears.isolates {
+			ears.isolates = false
+			return say(.stopped, "Voice Isolation is off from the next session", for: 4)
+		}
+		ears.isolates = true
+		guard !live else { return say(.stopped, "End this session and start another, then choose it", for: 6) }
+		choosing = true
+		say(.stopped, "Start a live session, then pick Voice Isolation in the panel", for: 6)
 	}
 	func menuWillOpen(_ menu: NSMenu) {
-		tuneItem?.title = ears.tuned ? "Tuned to your voice. Hold ⌃⌥Space and talk to tune it again" : "Hold ⌃⌥Space and say a sentence to tune it to you"
+		tuneItem?.title = ears.tuned ? "Hold ⌃⌥Space and talk to tune it to you again" : "It learns how loud you are as you talk"
 		tuneItem?.isHidden = !ears.filters
 		isolateItem?.isHidden = !ears.filters
-		isolateItem?.state = AVCaptureDevice.preferredMicrophoneMode == .voiceIsolation ? .on : .off
+		isolateItem?.state = ears.isolates ? .on : .off
 	}
 	@objc private func off() {
 		link.send(["type": "off"])
@@ -192,6 +200,10 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		hintUntil = Date().addingTimeInterval(5)
 		DispatchQueue.main.asyncAfter(deadline: .now() + 5.05) { [weak self] in if let self, self.live { self.draw() } }
 		link.send(["type": "live", "on": true])
+		if choosing {
+			choosing = false
+			AVCaptureDevice.showSystemUserInterface(.microphoneModes)
+		}
 		status?.button?.image = NSImage(systemSymbolName: "waveform.circle.fill", accessibilityDescription: "Skydeck, live")
 		rest()
 		draw()
@@ -235,6 +247,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 			doing = nil
 			ask = nil
 		case .direction:
+			ears.learnLevel()
 			link.send(["type": "said", "text": words])
 			request = words
 			doing = (.thinking, "Thinking…")
@@ -259,10 +272,19 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 			} else {
 				self.link.send(["type": "forgot"])
 			}
+			self.tellMic()
 			self.link.send(["type": "live", "on": false])
 			self.rest()
 			if self.doing == nil { self.say(.stopped, "Live session ended", for: 2) } else { self.draw() }
 		}
+	}
+
+	/// Two numbers for the log, so a session that heard too much or too little can be told from it.
+	private func tellMic() {
+		let (near, kept) = ears.measured
+		var message: [String: Any] = ["type": "mic", "kept": kept]
+		if let near { message["near"] = Double(near) }
+		link.send(message)
 	}
 
 	/// Stops everything: the agent, and the live session.
@@ -273,6 +295,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		pace?.invalidate()
 		ears.cancel()
 		status?.button?.image = NSImage(systemSymbolName: "waveform.circle", accessibilityDescription: "Skydeck")
+		if wasLive { tellMic() }
 		link.send(["type": "stop"])
 		link.send(["type": "live", "on": false])
 		rings.clear()
@@ -353,7 +376,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		if let word, word.until > Date() { return deck.show(Card(mood: .done, top: request, main: word.text)) }
 		if live {
 			if hovered || hintUntil > Date() {
-				return deck.show(Card(mood: .listening, main: "Say what to do", below: ears.filters && !ears.tuned ? "Others talking? Hold ⌃⌥Space and talk once to tune" : "Click to type. ⌃⌥Space ends"))
+				return deck.show(Card(mood: .listening, main: "Say what to do", below: "Click to type. ⌃⌥Space ends"))
 			}
 			return deck.show(Card(mood: .listening, small: true))
 		}

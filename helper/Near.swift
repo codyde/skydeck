@@ -1,7 +1,8 @@
 // Which sound is the person's: in a live session the microphone also hears a television or someone else, mostly quieter
 // than the one who sits at the Mac. What is clearly quieter than they are is silence to the recognizer, so it is no
-// direction, and a pause of theirs is a pause again. How loud they are is learnt while they hold the shortcut, as then
-// it is them for certain. No recording is kept: one number is.
+// direction, and a pause of theirs is a pause again. How loud they are is learnt from what they say: the loudest voice
+// is taken for theirs, quickly when one is louder than thought and slowly when quieter. No recording is kept: one number
+// is.
 import AVFoundation
 
 struct Near {
@@ -26,16 +27,22 @@ struct Near {
 		return time <= openUntil
 	}
 
-	/// A piece of what they say while they hold the shortcut.
+	/// A piece of what is being said.
 	mutating func learn(_ decibels: Float) { if decibels > Near.floor { heard.append(decibels) } }
 
-	/// They let go, and it was speech: their level is now more like what was heard. Answers it.
-	mutating func learnt() -> Float? {
+	/// What was said is over. `certain`: it was them, as they held the shortcut. Answers their level now.
+	mutating func learnt(certain: Bool) -> Float? {
 		defer { heard = [] }
-		// Half a second at least; the loud part of speech, not its gaps.
+		// Half a second at least: a door or a cough is no voice.
 		guard heard.count >= 5 else { return level }
-		let loud = heard.sorted()[heard.count * 3 / 4]
-		level = level.map { $0 * 0.5 + loud * 0.5 } ?? loud
+		// The loudest of it, when others are heard with them.
+		let loud = heard.sorted()[Int(Float(heard.count - 1) * (certain ? 0.75 : 0.9))]
+		guard let was = level else {
+			level = loud
+			return level
+		}
+		let weight: Float = certain ? 0.7 : loud > was ? 0.7 : 0.15
+		level = was + (loud - was) * weight
 		return level
 	}
 

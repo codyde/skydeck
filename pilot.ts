@@ -990,6 +990,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			readonly on?: unknown;
 			readonly id?: unknown;
 			readonly yes?: unknown;
+			readonly near?: unknown;
+			readonly kept?: unknown;
 		}) => {
 			if (message.type === "said" && typeof message.text === "string") {
 				log(`said ${count(message.text)} words`);
@@ -1021,8 +1023,10 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				setLive(message.on === true);
 				log(live ? "live session" : "live session ended");
 				if (voice.value === null) return;
-				if (live) void sessionFor(voice.value!).catch(() => undefined);
-				else {
+				if (live) {
+					// Opened now, not at their first word: that takes seconds in a thread just made.
+					aside ??= openAside(sessionFor(voice.value));
+				} else {
 					endAside();
 					tied.set("");
 					void tidy();
@@ -1040,6 +1044,14 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			} else if (message.type === "ready") {
 				missing.set(typeof message.missing === "string" ? message.missing : "");
 				void teach();
+			} else if (message.type === "mic") {
+				// Numbers only: how loud they are, and how much of the sound counted.
+				const [near, kept] = [message.near, message.kept].map((each) =>
+					typeof each === "number" ? each : undefined,
+				);
+				log(
+					`mic: ${near === undefined ? "not tuned" : `tuned to ${near.toFixed(0)} dB`}, ${Math.round((kept ?? 1) * 100)}% counted`,
+				);
 			} else if (message.type === "off") {
 				// Ended meanwhile (a reload): the next start finds the voice off by its file.
 				off().catch((error: unknown) => log(`off: ${why(error)}`));
