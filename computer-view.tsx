@@ -304,7 +304,12 @@ export function Checklist({
 }
 
 /** What a person said to the Mac, in the transcript. */
-export function SpokenBody({ entry }: { readonly entry: { readonly data: { readonly text: string } } }) {
+export function SpokenBody({
+	entry,
+}: {
+	readonly entry: { readonly data: { readonly text: string; readonly typed?: boolean } };
+}) {
 	const { t } = useMessages(messages);
-	return <p title={t("spoken")}>{`🎙 ${entry.data.text}`}</p>;
+	const { text, typed } = entry.data;
+	return <p title={t(typed ? "typed" : "spoken")}>{typed ? text : `🎙 ${text}`}</p>;
 }

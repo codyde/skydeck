@@ -107,6 +107,8 @@ export class Desk {
 	#lastImage = "";
 	/** The window brought forward last, in which run. */
 	#raised = { id: 0, turn: -1 };
+	/** What the agent typed last, and in which window, until it clicks or presses a key. */
+	#typed = { window: 0, text: "" };
 	/** The questions a person said yes to, each used once. */
 	readonly #approved = new Set<string>();
 	/** One look or run at a time: there is one Mac. */
@@ -227,13 +229,19 @@ export class Desk {
 		const elements = [...seen.elements.values()];
 		const steps = args.steps.map((step) => this.#aimed(step, seen) ?? step);
 		const because = reasonToAsk(full ? "never" : ask, steps, elements, seen.app.bundle, args.sensitive === true);
-		if (because !== "") hud.tell({ type: "status", mood: "waiting", text: "Needs your yes in Pi" });
+		if (because !== "") hud.tell({ type: "status", mood: "waiting", text: "Needs your yes" });
 		return {
 			app: seen.app.name,
-			steps: steps.map((step) => describe(step, elements)).join(", then "),
+			steps: steps.map((step) => describe(step, elements)).join(", then ") + this.#written(steps, seen),
 			because,
 			key: keyOf(args, seen.app),
 		};
+	}
+
+	/** What was typed in the window just before a lone click: a person approving “Send” sees what is sent. */
+	#written(steps: readonly Step[], seen: Seen): string {
+		if (steps.length !== 1 || steps[0]?.do !== "click" || this.#typed.window !== seen.window.id) return "";
+		return this.#typed.text === "" ? "" : `, with “${this.#typed.text}” typed before`;
 	}
 
 	approve(key: string): void {
@@ -322,6 +330,15 @@ export class Desk {
 					await this.#raise(now.window);
 					this.#ring(step, now);
 					let said = await this.#take(step, now);
+					if (step.do === "type" || step.do === "set") {
+						const before = this.#typed.window === now.window.id && step.do === "type" ? this.#typed.text : "";
+						this.#typed = {
+							window: now.window.id,
+							text: [before, step.text ?? ""].filter((each) => each !== "").join(" / "),
+						};
+					} else if (step.do === "click" || step.do === "key") {
+						this.#typed = { window: 0, text: "" };
+					}
 					mark = markOf(step, now) ?? mark;
 					dirty = step.do !== "point" && step.do !== "wait";
 					if (dirty && isShy(step, all)) {
@@ -679,6 +696,7 @@ export class Desk {
 		hud.used();
 		if (this.#raised.id === window.id && this.#raised.turn === hud.turn) return;
 		this.#raised = { id: window.id, turn: hud.turn };
+		hud.tell({ type: "window", id: window.id });
 		await this.#call("bring_to_front", { pid: window.pid, window_id: window.id }).catch(() => undefined);
 	}
 

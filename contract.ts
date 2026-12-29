@@ -347,8 +347,8 @@ export const LiveSummary = skydeckPlugin.entry<{
 	session?: string;
 }>("live-summary");
 
-/** What a person said to the Mac, in a transcript: drawn as their message. */
-export const Spoken = skydeckPlugin.entry<{ text: string }>("spoken");
+/** What a person said (or `typed`) to the Mac, in a transcript: drawn as their message. */
+export const Spoken = skydeckPlugin.entry<{ text: string; typed?: boolean }>("spoken");
 
 /** A computer's id. */
 export type ComputerId = IdOf<typeof ComputerKind>;

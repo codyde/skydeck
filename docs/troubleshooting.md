@@ -29,6 +29,8 @@ It is in the **⋯** menu beside **+ New**, not under **+ New** itself. If it is
 
 **It doesn't hear me.** In System Settings, under Privacy & Security, allow Skydeck for Microphone and for Speech Recognition. Check that the right microphone is chosen under Sound.
 
+**A click on Allow does nothing.** Clicks made by other programs, such as remote control or screen sharing, don't count. Answer in Pi instead.
+
 **It keeps getting a name wrong.** Add it to [your own words](guide.md#words-it-hears-wrong).
 
 ## Report a problem

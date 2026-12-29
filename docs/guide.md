@@ -14,6 +14,14 @@ Apps stay in front while you are live. When you end the session, you get a short
 
 Everything said near your Mac during a live session is taken as a direction. Speech becomes text on your Mac; the text goes to your model.
 
+### The Deck
+
+The dark strip under the menu bar shows what Skydeck hears and does. When nothing is going on, only its ring is left. A blue line goes round the window the agent is using.
+
+- **Type instead of talking:** click it, write, and press Return. When you aren't live, choose **Type instead…** from Skydeck's menu bar icon.
+- **Answer a question:** it shows what the agent wants to do. Click **Allow** or **Don't**. You can say "no" out loud, but a yes is always a click. A question too long to show whole opens in Pi.
+- **Move it:** drag it left or right.
+
 ### Where they are kept
 
 Each live session gets its own thread, named after what you did. Start another within ten minutes and it continues in the same thread. Say "new live session" to begin a new one.

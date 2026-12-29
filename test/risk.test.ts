@@ -70,6 +70,7 @@ it("never operates Pi, the driver, password managers or System Settings", () => 
 	for (const bundle of [
 		"com.earendil.pi-roam",
 		"com.trycua.driver",
+		"skydeck.helper",
 		"com.1password.1password",
 		"com.apple.systempreferences",
 		"com.apple.Passwords",

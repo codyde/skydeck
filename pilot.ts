@@ -39,6 +39,9 @@ import {
 	opt,
 	PersonId,
 	type PiRoamPrincipal,
+	Request,
+	type RequestId,
+	RequestInbox,
 	SelectionList,
 	SessionId,
 	type Static,
@@ -60,7 +63,19 @@ import {
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { type Ahead, ComputerId, ComputerKind, HomeView, Space, SpaceSessions, Spoken, VoicePage } from "./contract.ts";
+import { askOfApp, askOfSteps, type DeckAsk } from "./asks.ts";
+import {
+	type Ahead,
+	AllowApp,
+	AllowSteps,
+	ComputerId,
+	ComputerKind,
+	HomeView,
+	Space,
+	SpaceSessions,
+	Spoken,
+	VoicePage,
+} from "./contract.ts";
 import { APP, FOLDER, haveHelper, helperInstalled, TEST } from "./helper-app.ts";
 import { type HudMessage, hud } from "./hud.ts";
 import { Work } from "./live.ts";
@@ -200,12 +215,62 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			message:
 				| HudMessage
 				| { readonly type: "quit" | "go-live" }
+				| ({ readonly type: "ask"; readonly id: string } & DeckAsk)
+				| { readonly type: "asked"; readonly id: string }
 				| { readonly type: "words"; readonly words: string[] },
 		) => {
 			if (line !== undefined && !line.destroyed) line.write(`${JSON.stringify(message)}\n`);
 		};
 		const asServer = <T>(work: (ctx: Parameters<Parameters<typeof runtime.value.host.root>[0]>[0]) => Promise<T>) =>
 			runtime.value.host.root(work, BACKGROUND_CONTEXT);
+
+		/** As a person whose voice this is, at their own Mac: only what their page could do. */
+		const asPerson = <T>({ person, name }: Voice, work: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+			runtime.value.host.root(work, BACKGROUND_CONTEXT, { principal: { kind: "person", person, name } });
+
+		/** The question the Deck shows, and the session it is from. */
+		let asking: { readonly request: RequestId; readonly session: SessionId } | undefined;
+		/** Shows the question an agent in `session` waits on, or takes one away that was answered elsewhere. */
+		const offer = async (session: SessionId) => {
+			const now = voice.value;
+			if (now === null || line === undefined) return;
+			const { rows } = await asPerson(now, async (ctx) =>
+				(await ctx.get(RequestInbox, {})).actionablePage({ limit: 20 }, ctx),
+			);
+			const waits = rows.find(
+				(row) =>
+					row.conversation?.session === session &&
+					row.canAnswer &&
+					(row.type === AllowSteps.name || row.type === AllowApp.name),
+			);
+			if (asking !== undefined && asking.session === session && asking.request !== waits?.request) {
+				tell({ type: "asked", id: asking.request });
+				asking = undefined;
+			}
+			if (waits === undefined || asking !== undefined) return;
+			asking = { request: waits.request, session };
+			// Checked by the request's own schema when it was raised.
+			const shown =
+				waits.type === AllowSteps.name
+					? askOfSteps(waits.input as Static<typeof AllowSteps.input>)
+					: askOfApp(waits.input as Static<typeof AllowApp.input>);
+			tell({ type: "ask", id: waits.request, ...shown });
+			log("asked on the Mac");
+		};
+		/** Their answer from the Deck: only to what it shows now. */
+		const answered = async (id: string, yes: boolean) => {
+			const now = voice.value;
+			const asked = asking;
+			if (now === null || asked === undefined || asked.request !== id) return;
+			asking = undefined;
+			await asPerson(now, async (ctx) => {
+				const request = withTicks(await ctx.get(Request, { request: asked.request }), "respond");
+				if (request === undefined) throw new Error("no answer from them there");
+				if (yes) await request.answer({ answer: { allow: true } }, ctx);
+				else await request.decline({}, ctx);
+			});
+			log(yes ? "allowed on the Mac" : "declined on the Mac");
+		};
 
 		/** What was said and isn't in the session yet. */
 		let sending = 0;
@@ -380,14 +445,17 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				while (!ended && follows.get(key) === mine) {
 					await wait(FOLLOW_MS);
 					const { state, answers } = await stateOf(target);
-					if (state === "working") worked = true;
+					if (state === "working") {
+						worked = true;
+						await offer(session).catch((error: unknown) => log(`not asked on the Mac: ${why(error)}`));
+					}
 					// The newest answer since: a quick run may end between two reads, never seen at work.
 					const answer = answers.filter((each) => each.at >= started - 250).at(-1);
 					if (state !== "working" && (worked || answer !== undefined || Date.now() - started > 8_000)) {
 						if (follows.get(key) !== mine) return;
-						// The answer is Pi's to show: the pill goes, and Pi comes forward again. Not over something the agent
+						// The answer is Pi's to show: the Deck goes, and Pi comes forward again. Not over something the agent
 						// pointed at, nor long after a typed request left the screen alone, nor while they direct live.
-						// In a live session they see no chat: it ends with a word on the pill, asked for if the agent gave none.
+						// In a live session they see no chat: it ends with a word on the Deck, asked for if the agent gave none.
 						if (target.conversation !== undefined && worked && answer === undefined && !asked) {
 							asked = true;
 							worked = false;
@@ -420,6 +488,10 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			} finally {
 				if (follows.get(key) === mine) {
 					follows.delete(key);
+					if (asking?.session === session) {
+						tell({ type: "asked", id: asking.request });
+						asking = undefined;
+					}
 					// The window is another now: what they say next starts from it.
 					if (follows.size === 0) forget();
 				}
@@ -804,7 +876,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 
 		/** What they said last: a send to another chat has to be what they just asked for. */
 		let lastSaid = { words: "", at: 0 };
-		const said = async (words: string) => {
+		const said = async (words: string, typed = false) => {
 			const now = voice.value;
 			if (now === null || words.trim() === "") return;
 			// As it is when they say it: the session may end while this is on its way.
@@ -843,9 +915,9 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					await (await ctx.get(SessionControl, { session })).send(
 						{
 							...at(target),
-							text: `<spoken${directed ? ' live="true"' : ""}>${words.replaceAll("<", "&lt;")}</spoken>${opened}`,
+							text: `<spoken${directed ? ' live="true"' : ""}${typed ? ' typed="true"' : ""}>${words.replaceAll("<", "&lt;")}</spoken>${opened}`,
 							author: { kind: "person", person: now.person, name: now.name },
-							entry: { kind: Spoken.kind, data: { text: words } },
+							entry: { kind: Spoken.kind, data: typed ? { text: words, typed } : { text: words } },
 							requestId: randomUUID(),
 							whenBusy: "steer",
 						},
@@ -880,6 +952,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			forget();
 			hud.stopAll();
 			stops += 1;
+			asking = undefined;
 			const targets = [...follows.values()]
 				.map(({ target }) => target)
 				.filter(({ conversation }) => conversation === undefined || !summing.has(conversation));
@@ -903,10 +976,24 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			readonly text?: unknown;
 			readonly missing?: unknown;
 			readonly on?: unknown;
+			readonly id?: unknown;
+			readonly yes?: unknown;
 		}) => {
 			if (message.type === "said" && typeof message.text === "string") {
 				log(`said ${count(message.text)} words`);
 				void said(mended(message.text.slice(0, 8_000), shown, own));
+			} else if (message.type === "typed" && typeof message.text === "string") {
+				log(`typed ${count(message.text)} words`);
+				void said(message.text.slice(0, 8_000), true);
+			} else if (message.type === "answer" && typeof message.id === "string") {
+				answered(message.id, message.yes === true).catch((error: unknown) => {
+					log(`not answered: ${why(error)}`);
+					tell({ type: "status", mood: "problem", text: "That didn't reach Pi. Answer it there", for: 5 });
+				});
+			} else if (message.type === "see") {
+				if (asking === undefined || asking.request !== message.id) return;
+				show.set({ session: asking.session, count: show.value.count + 1 });
+				showPi();
 			} else if (message.type === "listening") {
 				log(follows.size > 0 ? "listening, a run under way" : "listening");
 				begin();
@@ -1216,7 +1303,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 	});
 }
 
-/** An answer as the pill's one line: its first sentence when that is short, else that it is done. */
+/** An answer as the Deck's one line: its first sentence when that is short, else that it is done. */
 export function inAWord(answer: string): string {
 	const plain = answer
 		.replaceAll(/[*_`#>]+/g, "")

@@ -7,7 +7,9 @@ import AppKit
 final class Helper: NSObject, NSApplicationDelegate {
 	private let link: Link
 	private let ears = Ears()
-	private let pill = Pill()
+	private let deck = Deck()
+	private let outline = Outline()
+	private let hand = Hand()
 	private let rings = Rings()
 	private let talk = TalkKey()
 	private let escape = EscapeWatch()
@@ -22,15 +24,38 @@ final class Helper: NSObject, NSApplicationDelegate {
 	/// What the agent does now, shown while nothing is being said.
 	private var doing: (mood: Mood, text: String)?
 	private var ready = false
-	private let hint = "Live: say what to do. ⌃⌥Space ends"
+	/// What the person said last, over what the agent makes of it.
+	private var request = ""
+	/// What was opened while they still speak.
+	private var aside = ""
+	/// The question an agent waits on, and since when it shows.
+	private var ask: (what: Ask, since: Date)?
+	private var typing = false
+	/// Until when a question says that a yes is a click.
+	private var nudged = Date.distantPast
+	private var hovered = false
+	/// Until when a session says how it works, before only the ring is left.
+	private var hintUntil = Date.distantPast
 
 	init(socket: String) { link = Link(path: socket) }
 
 	func applicationDidFinishLaunching(_ note: Notification) {
-		pill.model.stop = { [weak self] in self?.stop() }
-		ears.onLevel = { [weak self] in self?.pill.model.level = $0 }
+		hand.watch()
+		deck.model.stop = { [weak self] in self?.stop() }
+		deck.model.type = { [weak self] in self?.type() }
+		deck.model.send = { [weak self] in self?.sendTyped() }
+		deck.model.close = { [weak self] in self?.closeTyping() }
+		deck.model.answer = { [weak self] in self?.answer($0) }
+		deck.model.see = { [weak self] in if let self, let ask = self.ask { self.link.send(["type": "see", "id": ask.what.id]) } }
+		deck.model.hover = { [weak self] over in
+			guard let self, self.hovered != over else { return }
+			self.hovered = over
+			if self.live { self.draw() }
+		}
+		ears.onLevel = { [weak self] in self?.deck.model.level = $0 }
 		ears.onPartial = { [weak self] words in
-			guard let self else { return }
+			// What is heard while they type isn't meant for it.
+			guard let self, !self.typing else { return }
 			self.spokeAt = Date()
 			self.draw()
 			self.link.send(["type": "heard", "text": words])
@@ -41,16 +66,16 @@ final class Helper: NSObject, NSApplicationDelegate {
 		escape.onOnce = { [weak self] in if let self, self.ears.listening, !self.live { self.forget() } }
 		escape.onTwice = { [weak self] in self?.stop() }
 		menu()
-		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.10.0"]) }
+		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.14.0"]) }
 		link.onClosed = { [weak self] in self?.quiet() }
 		link.onGone = { NSApp.terminate(nil) }
 		link.onMessage = { [weak self] in self?.told($0) }
 		link.open()
-		if !talk.register() { pill.show(.problem, "Another app uses ⌃⌥Space, so Skydeck can't listen for it", canStop: false, for: 8) }
+		if !talk.register() { say(.problem, "Another app uses ⌃⌥Space, so Skydeck can't listen for it", for: 8) }
 		Ears.allowed { [weak self] missing in
 			self?.ready = missing == nil
 			self?.link.send(["type": "ready", "missing": missing ?? ""])
-			self?.pill.show(missing == nil ? .done : .problem, missing ?? "Tap ⌃⌥Space and start directing. Esc twice stops.", canStop: false, for: 6)
+			self?.say(missing == nil ? .done : .problem, missing ?? "Tap ⌃⌥Space and start directing. Esc twice stops.", for: 6)
 		}
 	}
 
@@ -60,6 +85,7 @@ final class Helper: NSObject, NSApplicationDelegate {
 		let menu = NSMenu()
 		menu.addItem(withTitle: "Tap ⌃⌥Space to start or end a live session", action: nil, keyEquivalent: "")
 		menu.addItem(withTitle: "Hold it to say one thing", action: nil, keyEquivalent: "")
+		menu.addItem(withTitle: "Type instead…", action: #selector(typeFromMenu), keyEquivalent: "").target = self
 		menu.addItem(.separator())
 		menu.addItem(withTitle: "Stop the agent", action: #selector(stopFromMenu), keyEquivalent: "").target = self
 		menu.addItem(withTitle: "Turn voice off", action: #selector(off), keyEquivalent: "").target = self
@@ -68,6 +94,7 @@ final class Helper: NSObject, NSApplicationDelegate {
 	}
 
 	@objc private func stopFromMenu() { stop() }
+	@objc private func typeFromMenu() { type() }
 	@objc private func off() {
 		link.send(["type": "off"])
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
@@ -81,13 +108,13 @@ final class Helper: NSObject, NSApplicationDelegate {
 		guard ready else {
 			return Ears.allowed { [weak self] missing in
 				self?.ready = missing == nil
-				self?.pill.show(missing == nil ? .done : .problem, missing ?? "Ready: tap ⌃⌥Space", canStop: false, for: 6)
+				self?.say(missing == nil ? .done : .problem, missing ?? "Ready: tap ⌃⌥Space", for: 6)
 			}
 		}
-		if let why = ears.start() { return pill.show(.problem, why, canStop: false, for: 5) }
+		if let why = ears.start() { return say(.problem, why, for: 5) }
 		held = true
 		downAt = Date()
-		pill.model.aside = ""
+		aside = ""
 		link.send(["type": "listening"])
 		rest()
 		draw()
@@ -103,16 +130,17 @@ final class Helper: NSObject, NSApplicationDelegate {
 	// One message, while the shortcut is held
 
 	private func sendOne() {
-		pill.show(.thinking, "…", canStop: false, for: nil)
+		say(.thinking, "…", for: nil)
 		ears.stop { [weak self] words in
 			guard let self else { return }
 			guard !words.isEmpty else {
 				self.link.send(["type": "forgot"])
 				self.rest()
-				return self.pill.show(.problem, "I didn't catch that. Try again", canStop: false, for: 2.5)
+				return self.say(.problem, "I didn't catch that. Try again", for: 2.5)
 			}
 			self.link.send(["type": "said", "text": words])
-			self.doing = (.thinking, words)
+			self.request = words
+				self.doing = (.thinking, "Thinking…")
 			self.rest()
 			self.draw()
 		}
@@ -123,7 +151,7 @@ final class Helper: NSObject, NSApplicationDelegate {
 		link.send(["type": "forgot"])
 		held = false
 		rest()
-		pill.show(.stopped, "Cancelled", canStop: false, for: 1.5)
+		say(.stopped, "Cancelled", for: 1.5)
 	}
 
 	// A live session
@@ -131,6 +159,9 @@ final class Helper: NSObject, NSApplicationDelegate {
 	private func goLive() {
 		live = true
 		spokeAt = Date()
+		request = ""
+		hintUntil = Date().addingTimeInterval(5)
+		DispatchQueue.main.asyncAfter(deadline: .now() + 5.05) { [weak self] in if let self, self.live { self.draw() } }
 		link.send(["type": "live", "on": true])
 		status?.button?.image = NSImage(systemSymbolName: "waveform.circle.fill", accessibilityDescription: "Skydeck, live")
 		rest()
@@ -143,6 +174,10 @@ final class Helper: NSObject, NSApplicationDelegate {
 	/// Each short pause ends a direction: it is sent, and the microphone stays open for the next.
 	private func listenOn() {
 		guard live, ears.listening else { return }
+		if typing {
+			if ears.quiet(for: 1) { _ = ears.cut() }
+			return
+		}
 		if ears.quiet(for: patience(ears.heard)) {
 			direct(ears.cut())
 		} else if ears.heard.isEmpty, Date().timeIntervalSince(spokeAt) > 30 * 60 {
@@ -152,18 +187,30 @@ final class Helper: NSObject, NSApplicationDelegate {
 	}
 
 	private func direct(_ words: String) {
+		if ask != nil, let said = Reply(words) {
+			// A no is taken from anywhere; a yes is a click, since the microphone hears more than the person.
+			link.send(["type": "forgot"])
+			aside = ""
+			if said == .no { return answer(false) }
+			link.send(["type": "listening"])
+			nudged = Date().addingTimeInterval(4)
+			return draw()
+		}
 		switch Said(words) {
 		case .nothing: link.send(["type": "forgot"])
 		case .end: link.send(["type": "forgot"]); return end()
 		case .halt:
 			link.send(["type": "halt"])
 			rings.clear()
+			outline.clear()
 			doing = nil
+			ask = nil
 		case .direction:
 			link.send(["type": "said", "text": words])
-			doing = (.thinking, words)
+			request = words
+			doing = (.thinking, "Thinking…")
 		}
-		pill.model.aside = ""
+		aside = ""
 		link.send(["type": "listening"])
 		draw()
 	}
@@ -178,13 +225,14 @@ final class Helper: NSObject, NSApplicationDelegate {
 			guard let self else { return }
 			if case .direction = Said(words) {
 				self.link.send(["type": "said", "text": words])
-				self.doing = (.thinking, words)
+				self.request = words
+				self.doing = (.thinking, "Thinking…")
 			} else {
 				self.link.send(["type": "forgot"])
 			}
 			self.link.send(["type": "live", "on": false])
 			self.rest()
-			if self.doing == nil { self.pill.show(.stopped, "Live session ended", canStop: false, for: 2) } else { self.draw() }
+			if self.doing == nil { self.say(.stopped, "Live session ended", for: 2) } else { self.draw() }
 		}
 	}
 
@@ -199,23 +247,92 @@ final class Helper: NSObject, NSApplicationDelegate {
 		link.send(["type": "stop"])
 		link.send(["type": "live", "on": false])
 		rings.clear()
+		outline.clear()
 		doing = nil
+		ask = nil
+		typing = false
 		rest()
-		pill.show(.stopped, wasLive ? "Stopped. Live session ended" : "Stopped", canStop: false, for: 2.5)
+		say(.stopped, wasLive ? "Stopped. Live session ended" : "Stopped", for: 2.5)
 	}
 
-	// The pill
+	// Typing, and answering
 
-	/// What the person says now, else what the agent does, else that it listens.
+	private func type() {
+		guard !typing, ask == nil else { return }
+		if ears.listening, !live { return }
+		typing = true
+		rest()
+		draw()
+	}
+
+	private func closeTyping() {
+		typing = false
+		rest()
+		draw()
+	}
+
+	private func sendTyped() {
+		let words = deck.model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !words.isEmpty else { return closeTyping() }
+		deck.model.draft = ""
+		typing = false
+		if live { spokeAt = Date() }
+		link.send(["type": "typed", "text": words])
+		request = words
+		doing = (.thinking, "Thinking…")
+		rest()
+		draw()
+	}
+
+	private func answer(_ yes: Bool) {
+		guard let asked = ask else { return }
+		if yes {
+			// Not a click meant for what was there a moment ago, and only a hand's.
+			guard Date().timeIntervalSince(asked.since) > 0.5 else { return }
+			guard hand.clicked else {
+				nudged = Date().addingTimeInterval(4)
+				return draw()
+			}
+		}
+		link.send(["type": "answer", "id": asked.what.id, "yes": yes])
+		ask = nil
+		doing = (.thinking, yes ? "Going on" : "Leaving it")
+		rest()
+		draw()
+	}
+
+	// The Deck
+
+	/// One line for a moment: how something ended, or what is wrong.
+	private func say(_ mood: Mood, _ text: String, for seconds: Double?) {
+		deck.show(Card(mood: mood, main: text.replacingOccurrences(of: "\n", with: " ")), for: seconds)
+	}
+
+	/// What they type, else a question, else what they say now, else what the agent does, else that it listens.
 	private func draw() {
-		if ears.listening, !ears.heard.isEmpty { return pill.show(.listening, ears.heard, canStop: live, for: nil) }
-		if let doing { return pill.show(doing.mood, doing.text, canStop: true, for: nil) }
-		if let word, word.until > Date() { return pill.show(.done, word.text, canStop: live, for: nil) }
-		if ears.listening { return pill.show(.listening, live ? hint : "Listening…", canStop: live, for: nil) }
-		pill.hide()
+		if typing { return deck.show(Card(mood: .stopped, typing: true)) }
+		if let ask {
+			let what = ask.what
+			let title = nudged > Date() ? "Click \(what.yes) to go ahead" : what.title
+			let shown = Ask(id: what.id, title: title, detail: what.detail, yes: what.yes, whole: what.whole)
+			return deck.show(Card(mood: .waiting, ask: shown))
+		}
+		if ears.listening, !ears.heard.isEmpty {
+			return deck.show(Card(mood: .listening, main: ears.heard, below: aside))
+		}
+		if let doing { return deck.show(Card(mood: doing.mood, top: request, main: doing.text, canStop: true)) }
+		if let word, word.until > Date() { return deck.show(Card(mood: .done, top: request, main: word.text)) }
+		if live {
+			if hovered || hintUntil > Date() {
+				return deck.show(Card(mood: .listening, main: "Say what to do", below: "Click to type. ⌃⌥Space ends"))
+			}
+			return deck.show(Card(mood: .listening, small: true))
+		}
+		if ears.listening { return deck.show(Card(mood: .listening, main: "Listening…")) }
+		deck.hide()
 	}
 
-	private func rest() { escape.armed = doing != nil || ears.listening }
+	private func rest() { escape.armed = doing != nil || ask != nil || ears.listening }
 
 	private func quiet() {
 		live = false
@@ -223,9 +340,12 @@ final class Helper: NSObject, NSApplicationDelegate {
 		ears.cancel()
 		held = false
 		doing = nil
+		ask = nil
+		typing = false
 		rest()
 		rings.clear()
-		pill.hide()
+		outline.clear()
+		deck.hide()
 	}
 
 	private func told(_ message: [String: Any]) {
@@ -234,6 +354,8 @@ final class Helper: NSObject, NSApplicationDelegate {
 			let mood = Mood(rawValue: message["mood"] as? String ?? "") ?? .acting
 			let text = message["text"] as? String ?? ""
 			let works = mood == .thinking || mood == .acting || mood == .waiting
+			// It goes on: whatever was asked is answered.
+			if mood != .waiting { ask = nil }
 			doing = works ? (mood, text) : nil
 			rest()
 			if works { word = nil }
@@ -244,23 +366,46 @@ final class Helper: NSObject, NSApplicationDelegate {
 					if let self, self.ears.listening { self.draw() }
 				}
 			}
-			if works || ears.listening { draw() } else { pill.show(mood, text, canStop: false, for: message["for"] as? Double) }
+			if !works, !live { outline.clear() }
+			if works || ears.listening { draw() } else { say(mood, text, for: message["for"] as? Double) }
 		case "ring":
 			guard let x = message["x"] as? Double, let y = message["y"] as? Double else { return }
 			rings.show(
 				x: x, y: y, w: message["w"] as? Double ?? 0, h: message["h"] as? Double ?? 0,
 				label: message["label"] as? String ?? "", for: message["for"] as? Double ?? 0.6)
+		case "window":
+			if let id = message["id"] as? Int { outline.follow(id) }
+		case "ask":
+			guard let id = message["id"] as? String, ask?.what.id != id else { return }
+			let what = Ask(
+				id: id, title: message["title"] as? String ?? "", detail: message["detail"] as? String ?? "",
+				yes: message["yes"] as? String ?? "Allow", whole: message["whole"] as? Bool ?? false)
+			ask = (what, Date())
+			nudged = .distantPast
+			if typing { closeTyping() }
+			rest()
+			draw()
+		case "asked":
+			// Answered elsewhere, or no longer waited for.
+			guard ask?.what.id == message["id"] as? String else { return }
+			ask = nil
+			rest()
+			draw()
 		case "go-live":
 			guard !live else { return }
 			if ears.listening { return }
-			if let why = ears.start() { return pill.show(.problem, why, canStop: false, for: 5) }
+			if let why = ears.start() { return say(.problem, why, for: 5) }
 			link.send(["type": "listening"])
 			goLive()
 		case "words": ears.expect(Array((message["words"] as? [String] ?? []).prefix(100)))
-		case "aside": pill.aside(message["text"] as? String ?? "")
+		case "aside":
+			aside = message["text"] as? String ?? ""
+			if ears.listening, !ears.heard.isEmpty { draw() }
 		case "idle":
 			// The agent is done with what it was told.
 			doing = nil
+			ask = nil
+			outline.clear()
 			rest()
 			draw()
 		case "quit": NSApp.terminate(nil)
@@ -300,6 +445,19 @@ enum Said {
 		let halts: Set<String> = ["stop", "wait", "cancel", "stop that", "cancel that", "wait stop", "no stop", "stop stop", "hold on", "never mind", "nevermind"]
 		let ends: Set<String> = ["stop listening", "end session", "end the session", "end live session", "that's all", "that's it", "i'm done", "we're done", "go to sleep"]
 		if filler.contains(plain) { self = .nothing } else if halts.contains(plain) { self = .halt } else if ends.contains(plain) { self = .end } else { self = .direction }
+	}
+}
+
+/// A plain answer to a question on the Deck, and nothing else said with it.
+enum Reply {
+	case yes, no
+
+	init?(_ words: String) {
+		let plain = words.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+			.filter { $0.isLetter || $0 == " " || $0 == "'" }.split(separator: " ").joined(separator: " ")
+		let yes: Set<String> = ["yes", "yeah", "yep", "ok", "okay", "sure", "allow", "allow it", "do it", "go ahead", "yes do it", "yes go ahead", "send it", "yes send it", "approve", "yes please"]
+		let no: Set<String> = ["no", "nope", "don't", "do not", "no don't", "don't do that", "don't send it", "no thanks", "not now", "cancel", "cancel that", "deny"]
+		if yes.contains(plain) { self = .yes } else if no.contains(plain) { self = .no } else { return nil }
 	}
 }
 

@@ -45,12 +45,14 @@ The agent asks before it uses an app for the first time. Say yes, and watch it w
 | --- | --- |
 | Start or end a live session | Tap ⌃⌥Space |
 | Say just one thing | Hold ⌃⌥Space while you talk |
-| Stop everything | Press Esc twice, or click **Stop** in **Computer settings** |
+| Type instead of talking | Click the Deck, or choose **Type instead…** from Skydeck's menu bar icon |
+| Answer a question | Click **Allow** or **Don't** on the Deck |
+| Stop everything | Press Esc twice, or click **Stop** |
 | Talk about the chat you have open | Click **Go live here** beside Send |
 | Choose the apps it may use | **Allowed apps** in **Computer settings** |
 | Choose when it asks you | **Ask me before** in **Computer settings** |
 
-**Computer settings** is at the bottom of the Skydeck page. There is more in the [guide](docs/guide.md): live sessions, a Computer for one chat only, and words it keeps hearing wrong.
+The Deck is the dark strip that hangs from the menu bar while Skydeck listens or works. **Computer settings** is at the bottom of the Skydeck page. There is more in the [guide](docs/guide.md): live sessions, a Computer for one chat only, and words it keeps hearing wrong.
 
 ## Before you rely on it
 

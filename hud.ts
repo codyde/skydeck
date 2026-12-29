@@ -3,10 +3,12 @@
 
 export type Mood = "listening" | "thinking" | "acting" | "waiting" | "done" | "stopped" | "problem";
 export type HudMessage =
-	/** The agent is done with what it was told: the pill goes, or says it still listens. */
+	/** The agent is done with what it was told: the Deck goes, or says it still listens. */
 	| { readonly type: "idle" }
 	/** Beside what the person says, while they speak: what was opened already. */
 	| { readonly type: "aside"; readonly text: string }
+	/** The window worked in, by its number: the Mac draws a line round it. */
+	| { readonly type: "window"; readonly id: number }
 	| { readonly type: "status"; readonly mood: Mood; readonly text: string; readonly for?: number }
 	| {
 			readonly type: "ring";

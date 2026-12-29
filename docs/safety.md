@@ -8,6 +8,7 @@ Pi's server keeps these, whatever the model says:
 
 - **Only allowed apps.** Never password managers, System Settings, Keychain Access, Cua Driver or Pi, not even with full control.
 - **Risky steps wait for you.** These are controls named like Send, Buy or Delete, controls without a name, Return, line breaks and unusual shortcuts. Your yes covers exactly those steps, once.
+- **A yes on the Deck needs a real click**, from your mouse or trackpad. One made by a program doesn't count, and neither does saying it out loud.
 - **Password fields are never filled in.** A password manager's prompt on a web page can only be closed.
 - **Only people turn on full control.** The agent has no tool for it.
 - **Stop takes effect between two steps**, and only a person can resume.

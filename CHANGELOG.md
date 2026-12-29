@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0]
+
+- **The Deck** replaces the pill: a strip hanging from the menu bar, one width, your words over the step it is on, and only a ring when nothing is going on. Drag it left or right.
+- **Answer there:** what an agent wants to do shows on the Deck, with what it typed before a “Send”. A yes needs a real click; one made by a program doesn't count.
+- **Type there** instead of talking.
+- A blue line round the window the agent uses.
+
 ## [0.13.0]
 
 - **New Skydeck** in the sidebar's ⋯ makes the whole space in one click: its page, its Computer and its threads. It replaces **New Computer** there; a Computer for one chat is made in that chat, as before.

@@ -102,6 +102,7 @@ export const messages = skydeckPlugin.messages({
 			"Skydeck's Mac helper couldn't be downloaded. Check the connection and try again, or build it yourself: see Skydeck's troubleshooting page.",
 		voiceNeedsSession: "Voice needs a computer inside a session: there is nobody to talk to here.",
 		spoken: "Said on the Mac",
+		typed: "Typed on the Mac",
 		liveTitle: (minutes: number, directions: number) =>
 			`Live session · ${minutes} min · ${directions} ${directions === 1 ? "direction" : "directions"}`,
 		liveOpen: "Open conversation",

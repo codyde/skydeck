@@ -22,6 +22,7 @@ It needs Node 26.15.1 or later. To run your copy in Pi, add its folder under **P
 | `driver.ts`, `screen.ts` | Talking to Cua Driver, and reading what it sees |
 | `worker.ts` | The agent's tools and instructions |
 | `pilot.ts`, `aside.ts`, `lookout.ts` | Voice, live sessions and their threads |
+| `hud.ts`, `asks.ts` | What the Deck shows, and its questions |
 | `scout.ts` | What is opened while you still speak |
 | `setup.ts`, `helper-app.ts`, `get-app.ts` | Getting the Mac ready, and the checked downloads |
 | `space.ts`, `home.tsx`, `space-icon.tsx` | The Skydeck space, its page and its icon |

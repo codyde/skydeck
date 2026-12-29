@@ -2,7 +2,7 @@
 // message there, the pill goes when the answer is there, and turning it off ends the helper.
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
-import { connect, type Socket } from "node:net";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -23,48 +23,11 @@ import { ComputerKind, LiveBriefing, LiveSummary, Spoken, VoicePage } from "../c
 import { Lookout } from "../lookout-contract.ts";
 import { renameSession } from "../pilot.ts";
 import { isStandIn, titleAsk } from "../titles.ts";
+import { helper, waitFor } from "./mac.ts";
 import { openThing } from "./open-thing.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
 const ROOT = await pluginCopy();
-
-type Told = { type: string; mood?: string; text?: string };
-
-/** A helper's line: what it was told, and a wait for something among it. */
-function helper(socket: Socket) {
-	const told: Told[] = [];
-	let rest = "";
-	socket.setEncoding("utf8");
-	socket.on("data", (data: string) => {
-		rest += data;
-		const lines = rest.split("\n");
-		rest = lines.pop() ?? "";
-		told.push(...lines.map((line) => JSON.parse(line) as Told));
-	});
-	return {
-		told,
-		say: (message: object) => socket.write(`${JSON.stringify(message)}\n`),
-		until: async (match: (each: Told) => boolean) => {
-			for (let tries = 0; tries < 200; tries += 1) {
-				const found = told.find(match);
-				if (found !== undefined) return found;
-				await new Promise((resolve) => setTimeout(resolve, 50));
-			}
-			throw new Error(`never told; only ${JSON.stringify(told)}`);
-		},
-	};
-}
-
-async function waitFor<T>(look: () => Promise<T | undefined>): Promise<T> {
-	for (let tries = 0; tries < 200; tries += 1) {
-		const found = await look();
-		if (found !== undefined) return found;
-		await new Promise((resolve) => setTimeout(resolve, 100));
-	}
-	throw new Error(
-		`it never came: ${await readFile(join(process.env.SKYDECK_TEST_FOLDER ?? "", "events.log"), "utf8")}`,
-	);
-}
 
 it("sends what is said as the person's message, clears the screen when it is answered, and goes off", async (t) => {
 	const folder = await mkdtemp(join(tmpdir(), "sky-"));

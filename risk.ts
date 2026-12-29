@@ -23,6 +23,7 @@ export type Element = {
 const NEVER: readonly RegExp[] = [
 	/^com\.earendil\./,
 	/^com\.trycua\./,
+	/^skydeck\./,
 	/^com\.apple\.(systempreferences|keychainaccess|Passwords|SecurityAgent|UserNotificationCenter)/i,
 	/1password|agilebits|bitwarden|lastpass|dashlane|keepass|nordpass|protonpass|proton\.pass/i,
 ];
