@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0]
+
+- Finds the app you use when a program runs more copies of it: a browser run by automated tests hid the real one, which then "had no window".
+- An app with no window open is opened in front, as a click in the Dock does, and an address where the driver can't do it behind other apps.
+- **What wasn't done says so on the Deck**, for longer, and never as "Done".
+- `events.log` names the kind of each step, how long it took, how long the agent thought, and how a step failed. Still no names, words or addresses.
+
 ## [0.16.1]
 
 - Apps open while you speak again: Cua Driver refuses a call while another is under way, and one refused as you began cost the whole sentence. Calls wait their turn now.

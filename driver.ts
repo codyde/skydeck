@@ -16,10 +16,26 @@ export type Answer = {
 /** The driver as the computer uses it: a test gives its own. */
 export type Driver = {
 	call(tool: string, args: object): Promise<Answer>;
-	/** Asks a running app without a window for one, as a click on its Dock icon does, without bringing it forward. */
-	reopen(bundle: string): Promise<void>;
+	/**
+	 * Opens an app in front, as a click on its Dock icon does, or a web address in it. `fresh`: another process of it,
+	 * where those running are none a person can see; `window`: a browser is asked for a new window.
+	 */
+	open(
+		bundle: string,
+		how?: { readonly url?: string; readonly fresh?: boolean; readonly window?: boolean },
+	): Promise<void>;
+	/**
+	 * The app's processes, as macOS itself has them: the driver's own list can miss the person's when a program runs more
+	 * of the same app. `seen`: whether a person could see a window of it (a browser run by tests has none).
+	 */
+	running(bundle: string): Promise<readonly Running[]>;
+	/** The bundle of the app in front; `""`: not known. */
+	front(): Promise<string>;
 	close(): void;
 };
+
+/** One process of an app. */
+export type Running = { readonly pid: number; readonly seen: boolean };
 
 /** A call the driver refused or couldn't do, in its words. */
 export class DriverError extends Error {}
@@ -54,7 +70,7 @@ function binary(): string {
 	return found;
 }
 
-type Running = {
+type Child = {
 	readonly child: ChildProcessWithoutNullStreams;
 	readonly request: (method: string, params: object) => Promise<Message>;
 };
@@ -84,10 +100,10 @@ export function oneAtATime<T>(work: () => Promise<T>, most = BUSY_MS): Promise<T
 }
 
 export function cuaDriver(): Driver {
-	let running: Promise<Running> | undefined;
+	let running: Promise<Child> | undefined;
 	let child: ChildProcessWithoutNullStreams | undefined;
 
-	const start = async (): Promise<Running> => {
+	const start = async (): Promise<Child> => {
 		const started = spawn(binary(), ["mcp", "--legacy-mcp"], { stdio: ["pipe", "pipe", "pipe"] });
 		child = started;
 		const waiting = new Map<number, { resolve: (message: Message) => void; reject: (error: Error) => void }>();
@@ -141,7 +157,7 @@ export function cuaDriver(): Driver {
 		return { child: started, request };
 	};
 
-	return {
+	const self: Driver = {
 		call: (tool, args) =>
 			oneAtATime(async () => {
 				const once = async (name: string, given: object): Promise<Answer> => {
@@ -172,11 +188,60 @@ export function cuaDriver(): Driver {
 					return await once(tool, args);
 				}
 			}),
-		reopen: (bundle) => new Promise((resolve) => execFile("/usr/bin/open", ["-g", "-b", bundle], () => resolve())),
+		open: (bundle, { url, fresh = false, window = false } = {}) =>
+			new Promise((resolve) => {
+				if (TEST()) return resolve();
+				const args = [...(fresh || window ? ["-n"] : []), "-b", bundle];
+				// Handed to the browser already running, which opens the window itself.
+				const rest = window
+					? ["--args", "--new-window", ...(url === undefined ? [] : [url])]
+					: url === undefined
+						? []
+						: [url];
+				execFile("/usr/bin/open", [...args, ...rest], () => resolve());
+			}),
+		running: async (bundle) => {
+			if (TEST())
+				return (await listed(self))
+					.filter((each) => each.bundle_id === bundle)
+					.map(({ pid }) => ({ pid, seen: true }));
+			// A bundle id, and nothing `lsappinfo` could take for more.
+			if (!/^[\w.-]+$/.test(bundle)) return [];
+			const found = (await asked(["find", `bundleid=${bundle}`])).match(ASN) ?? [];
+			const told = await Promise.all(found.map((each) => asked(["info", "-only", "pid,ApplicationType", each])));
+			return told.flatMap(runningOf);
+		},
+		front: async () => {
+			if (TEST()) return (await listed(self)).find(({ active }) => active)?.bundle_id ?? "";
+			const [front] = (await asked(["front"])).match(ASN) ?? [];
+			if (front === undefined) return "";
+			return /"CFBundleIdentifier"="([^"]+)"/.exec(await asked(["info", "-only", "bundleid", front]))?.[1] ?? "";
+		},
 		close() {
 			child?.kill();
 		},
 	};
+	return self;
+}
+
+/** A test on a whole Pi never asks or opens anything on the Mac: its stand-in for the driver knows the apps. */
+const TEST = () => process.env.SKYDECK_TEST_DRIVER !== undefined;
+type Listed = { readonly bundle_id: string; readonly pid: number; readonly active: boolean };
+const listed = async (driver: Driver) =>
+	((await driver.call("list_apps", {})).structured.apps ?? []) as readonly Listed[];
+
+/** An app as Launch Services names it. */
+const ASN = /ASN:0x[0-9a-f]+-0x[0-9a-f]+/gi;
+/** What macOS says of the running apps; `""`: nothing. */
+const asked = (args: readonly string[]) =>
+	new Promise<string>((resolve) =>
+		execFile("/usr/bin/lsappinfo", [...args], { timeout: 3_000 }, (error, out) => resolve(error === null ? out : "")),
+	);
+
+/** One process, from what `lsappinfo info -only pid,ApplicationType` says of it. */
+export function runningOf(told: string): Running[] {
+	const pid = Number.parseInt(/"pid"=(\d+)/.exec(told)?.[1] ?? "", 10);
+	return Number.isNaN(pid) ? [] : [{ pid, seen: !/"ApplicationType"="BackgroundOnly"/.test(told) }];
 }
 
 /** The driver's words, with what a person does about a missing permission. */

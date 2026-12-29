@@ -19,6 +19,8 @@ It is in the **⋯** menu beside **+ New**, not under **+ New** itself. If it is
 - Password managers, System Settings, Keychain Access and Pi can't be allowed.
 - If it often clicks the wrong thing, try a model that can see pictures.
 
+**It says an app has no window, or didn't do something.** The Deck says what was missed. For more, read the end of `~/Library/Application Support/Skydeck/events.log`: it has each step's kind, time and error, never what was on screen.
+
 **A chat says it can't use apps.** Only chats inside the Skydeck space can, unless you gave that chat its own Computer. See [which chats can use your Mac](guide.md#which-chats-can-use-your-mac).
 
 ## Voice

@@ -15,6 +15,18 @@ export type FakeDriver = Driver & {
 	readonly raised: number[];
 	/** The driver left elements out. */
 	partial: boolean;
+	/** What was opened in front, past the driver. */
+	readonly opened: {
+		readonly bundle: string;
+		readonly url?: string;
+		readonly fresh?: boolean;
+		readonly window?: boolean;
+	}[];
+	/** Processes without a screen. */
+	unseen: number[];
+	/** Notes has no window, and gets one when it is opened (`opens`). */
+	windowless: boolean;
+	opens: boolean;
 	onSend: () => void | Promise<void>;
 };
 
@@ -23,6 +35,10 @@ export function fakeDriver(): FakeDriver {
 	const answer = (structured: Record<string, unknown>, image?: string): Answer => ({ structured, text: "ok", image });
 	const fake: FakeDriver = {
 		sent: [],
+		opened: [],
+		unseen: [],
+		windowless: false,
+		opens: true,
 		raised: [],
 		title: "My note",
 		tip: "none",
@@ -30,7 +46,17 @@ export function fakeDriver(): FakeDriver {
 		partial: false,
 		onSend: () => undefined,
 		close: () => undefined,
-		reopen: async () => undefined,
+		open: async (bundle, how) => {
+			fake.opened.push({ bundle, ...how });
+			// Another process of it: one with a screen.
+			if (how?.fresh === true) fake.unseen = [];
+			if (how?.fresh === true || how?.window === true || fake.opens) fake.windowless = false;
+		},
+		running: async (bundle) => {
+			const pid = { "com.apple.Notes": 7, "com.1password.1password": 8, "com.apple.mail": 9 }[bundle];
+			return pid === undefined ? [] : [{ pid, seen: !fake.unseen.includes(pid) }];
+		},
+		front: async () => "com.apple.Notes",
 		call: async (tool, args) => {
 			if (tool === "list_apps") {
 				return answer({
@@ -42,6 +68,7 @@ export function fakeDriver(): FakeDriver {
 				});
 			}
 			if (tool === "list_windows") {
+				if (fake.windowless) return answer({ windows: [] });
 				const note = { window_id: 70, layer: 0, is_on_screen: true, title: fake.title, z_index: 1 };
 				const tip = { window_id: 71, layer: 0, is_on_screen: true, title: "", z_index: 2 };
 				return answer({ windows: fake.tip === "none" ? [note] : [note, tip] });

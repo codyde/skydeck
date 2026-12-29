@@ -18,6 +18,7 @@ import {
 import { Ahead, App, Ask, ComputerId, ComputerKind, Entry, METHODS, Recap, Shot } from "./contract.ts";
 import { Desk, Refused } from "./desk.ts";
 import { type Driver, DriverError } from "./driver.ts";
+import { codeOf, log } from "./events.ts";
 import { hud } from "./hud.ts";
 import { skydeckPlugin } from "./plugin.ts";
 
@@ -46,6 +47,10 @@ export const Recaps = skydeckPlugin.thingValue(ComputerKind, "recaps", {
 	empty: [],
 });
 const RECAPS_MAX = 100;
+
+/** A pause longer than this is no thought: another request, most likely. */
+const THINKING_MAX_MS = 5 * 60_000;
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 const ACTIVITY_MAX = 60;
 /** A computer's work: the kind's own members, checked for the caller by the kind (`server.ts`). */
@@ -89,14 +94,35 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Dr
 		const desk = new Desk({
 			driver: {
 				call: (tool, args) => driver.value.driver.call(tool, args),
-				reopen: (bundle) => driver.value.driver.reopen(bundle),
+				open: (bundle, how) => driver.value.driver.open(bundle, how),
+				running: (bundle) => driver.value.driver.running(bundle),
+				front: () => driver.value.driver.front(),
 				close: () => undefined,
 			},
 			session: `skydeck-${computer}`,
 			settings: () => ({ ...settings.value.value, full: full.value.value }),
 			show: (next) => shot.set(next),
+			trace: (kind, ms, failed) =>
+				log(`step: ${kind} ${seconds(ms)}${failed === undefined ? "" : `, failed: ${failed}`}`),
 			log: (entry) => activity.set([entry, ...activity.value].slice(0, ACTIVITY_MAX)),
 		});
+		/** When the agent's last call here ended: what comes before the next is its own thinking, or its waiting. */
+		let ended = 0;
+		/** One call of the agent's, in the events: its kind and its times. */
+		const timed = async <T>(kind: string, work: () => Promise<T>): Promise<T> => {
+			const began = Date.now();
+			if (ended !== 0 && began - ended < THINKING_MAX_MS) log(`agent: thought ${seconds(began - ended)}`);
+			try {
+				const answer = await work();
+				log(`agent: ${kind} ${seconds(Date.now() - began)}`);
+				return answer;
+			} catch (error) {
+				log(`agent: ${kind} ${seconds(Date.now() - began)}, failed: ${codeOf(error)}`);
+				throw error;
+			} finally {
+				ended = Date.now();
+			}
+		};
 		const allow = (app: App) => (now: Stored) =>
 			now.apps.some(({ bundle }) => bundle === app.bundle) ? now : { ...now, apps: [...now.apps, app] };
 		return {
@@ -124,9 +150,9 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Dr
 						site !== undefined ? { site } : click !== undefined ? { click } : { scroll: scroll ?? "down" },
 					),
 				),
-			see: (args) => said(() => desk.see(args)),
+			see: (args) => said(() => timed(args.open === undefined ? "looks" : "opens an address", () => desk.see(args))),
 			plan: (args) => said(() => desk.plan(args)),
-			run: (args) => said(() => desk.run(args)),
+			run: (args) => said(() => timed(`takes ${args.steps.length} steps`, () => desk.run(args))),
 			findApp: ({ app: name }) =>
 				said(async () => {
 					const app = await desk.find(name);

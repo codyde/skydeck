@@ -39,10 +39,28 @@ it("mends what is heard wrong every time, and names on the screen heard in piece
 });
 
 it("ends with a word: a short answer whole, a long one as done, a scrap as nothing", () => {
-	assert.equal(inAWord("Waiting for your Touch ID."), "Waiting for your Touch ID.");
-	assert.equal(inAWord("**Two match.** The first is the one from Monday, which you may want."), "Two match.");
-	assert.equal(inAWord(`It says ${"a lot ".repeat(30)}`), "Done");
-	assert.equal(inAWord("…"), "");
+	const word = (answer: string) => inAWord(answer);
+	assert.deepEqual(word("Waiting for your Touch ID."), { word: "Waiting for your Touch ID.", missed: false });
+	assert.equal(word("**Two match.** The first is the one from Monday, which you may want.").word, "Two match.");
+	assert.deepEqual(word(`It says ${"a lot ".repeat(30)}`), { word: "Done", missed: false });
+	assert.equal(word("…").word, "");
+});
+
+it("never lets what wasn't done pass as done", () => {
+	assert.deepEqual(inAWord("Couldn't open Gmail: Chrome has no window."), {
+		word: "Couldn't open Gmail: Chrome has no window.",
+		missed: true,
+	});
+	// Good news first, and the miss further on.
+	assert.deepEqual(inAWord("Opened Lighthouse. I couldn’t show your merged PRs, as Chrome had no window open."), {
+		word: "I couldn’t show your merged PRs, as Chrome had no window open.",
+		missed: true,
+	});
+	const long = inAWord(
+		`The three upgrades ran, but opening Gmail was blocked because ${"the browser had no window ".repeat(8)}.`,
+	);
+	assert.ok(long.missed && long.word.length <= 90 && long.word.endsWith("…"), long.word);
+	assert.equal(inAWord("Version 0.21.1 is on all three.").word, "Version 0.21.1 is on all three.");
 });
 
 it("takes a name as a model gives it, and knows the ones threads are made with", () => {

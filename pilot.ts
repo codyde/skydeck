@@ -6,16 +6,7 @@
 // and told to quit when it goes off.
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import {
-	appendFileSync,
-	chmodSync,
-	existsSync,
-	mkdirSync,
-	readFileSync,
-	rmSync,
-	statSync,
-	writeFileSync,
-} from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer, type Server as NetServer, type Socket } from "node:net";
 import { join } from "node:path";
@@ -76,6 +67,7 @@ import {
 	Spoken,
 	VoicePage,
 } from "./contract.ts";
+import { log } from "./events.ts";
 import { APP, FOLDER, haveHelper, helperInstalled, TEST } from "./helper-app.ts";
 import { type HudMessage, hud } from "./hud.ts";
 import { Work } from "./live.ts";
@@ -482,8 +474,11 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 						if (direction !== undefined) log(`done ${since(direction.at)} after they finished`);
 						direction = undefined;
 						const { usedAt, pointed } = hud.ended();
-						const word = target.conversation === undefined ? "" : inAWord(answer?.text ?? "");
-						if (word !== "") tell({ type: "status", mood: "done", text: word, for: 5 });
+						const { word, missed } =
+							target.conversation === undefined ? { word: "", missed: false } : inAWord(answer?.text ?? "");
+						if (missed) log("it says something wasn't done");
+						if (word !== "")
+							tell({ type: "status", mood: missed ? "problem" : "done", text: word, for: missed ? 12 : 5 });
 						else tell({ type: "idle" });
 						void teach();
 						if (stay || live) return;
@@ -1327,29 +1322,33 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 	});
 }
 
-/** An answer as the Deck's one line: its first sentence when that is short, else that it is done. */
-export function inAWord(answer: string): string {
+/** An answer that says it didn't get done, or not all of it. */
+const MISSED =
+	/\b(?:couldn['’]t|could not|can['’]t|cannot|unable to|wasn['’]t able|weren['’]t able|didn['’]t work|failed|blocked|not possible|no luck|still open|isn['’]t allowed)\b/i;
+
+const clipped = (words: string, most: number) =>
+	words.length <= most ? words : `${words.slice(0, most - 1).replace(/\s+\S*$/, "")}…`;
+
+/**
+ * An answer as the Deck's one line: its first sentence when that is short, else that it is done. One that says
+ * something wasn't done never reads as done: its sentence saying so is the line, and `missed`.
+ */
+export function inAWord(answer: string): { readonly word: string; readonly missed: boolean } {
 	const plain = answer
 		.replaceAll(/[*_`#>]+/g, "")
 		.replaceAll(/\s+/g, " ")
 		.trim();
-	if (plain === "" || /^[….]+$/.test(plain)) return "";
-	const first = /^.*?[.!?](?=\s|$)/.exec(plain)?.[0] ?? plain;
-	return first.length <= 70 ? first : "Done";
+	if (plain === "" || /^[….]+$/.test(plain)) return { word: "", missed: false };
+	const sentences = plain.match(/[^.!?]+(?:[.!?](?!\s|$)[^.!?]*)*[.!?]*(?=\s|$)/g)?.map((each) => each.trim()) ?? [
+		plain,
+	];
+	const miss = sentences.find((each) => MISSED.test(each));
+	if (miss !== undefined) return { word: clipped(miss.replace(/^[-•]\s*/, ""), 90), missed: true };
+	const first = sentences[0] ?? plain;
+	return { word: first.length <= 70 ? first : "Done", missed: false };
 }
 
 const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-/** What happened when, to find out what went wrong: never what was said, seen or opened. */
-function log(what: string): void {
-	try {
-		const file = join(FOLDER, "events.log");
-		if (existsSync(file) && statSync(file).size > 200_000) rmSync(file);
-		appendFileSync(file, `${new Date().toISOString()} ${what}\n`, { mode: 0o600 });
-	} catch {
-		// only a help
-	}
-}
 
 /** Brings Pi's app forward, when that is where Pi is used: never starts it. */
 function showPi(): void {

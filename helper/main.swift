@@ -23,7 +23,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 	private var pace: Timer?
 	private var spokeAt = Date.distantPast
 	/// The agent's last word, shown for a moment.
-	private var word: (text: String, until: Date)?
+	private var word: (mood: Mood, text: String, until: Date)?
 	/// What the agent does now, shown while nothing is being said.
 	private var doing: (mood: Mood, text: String)?
 	private var ready = false
@@ -71,7 +71,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		escape.onOnce = { [weak self] in if let self, self.ears.listening, !self.live { self.forget() } }
 		escape.onTwice = { [weak self] in self?.stop() }
 		menu()
-		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.16.1"]) }
+		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.17.0"]) }
 		link.onClosed = { [weak self] in self?.quiet() }
 		link.onGone = { NSApp.terminate(nil) }
 		link.onMessage = { [weak self] in self?.told($0) }
@@ -373,7 +373,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 			return deck.show(Card(mood: .listening, main: ears.heard, below: aside))
 		}
 		if let doing { return deck.show(Card(mood: doing.mood, top: request, main: doing.text, canStop: true)) }
-		if let word, word.until > Date() { return deck.show(Card(mood: .done, top: request, main: word.text)) }
+		if let word, word.until > Date() { return deck.show(Card(mood: word.mood, top: request, main: word.text)) }
 		if live {
 			if hovered || hintUntil > Date() {
 				return deck.show(Card(mood: .listening, main: "Say what to do", below: "Click to type. ⌃⌥Space ends"))
@@ -411,9 +411,9 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 			doing = works ? (mood, text) : nil
 			rest()
 			if works { word = nil }
-			if mood == .done, ears.listening {
+			if mood == .done || mood == .problem, ears.listening {
 				let seconds = message["for"] as? Double ?? 5
-				word = (text, Date().addingTimeInterval(seconds))
+				word = (mood, text, Date().addingTimeInterval(seconds))
 				DispatchQueue.main.asyncAfter(deadline: .now() + seconds + 0.05) { [weak self] in
 					if let self, self.ears.listening { self.draw() }
 				}

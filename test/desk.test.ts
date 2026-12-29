@@ -253,3 +253,34 @@ it("clicks a menu's item once when it worked, though the item is gone then", asy
 	assert.match((await desk.run({ app: "Notes", steps: [{ do: "click", find: "Deaf row" }] })).report, /in front/);
 	assert.equal(driver.sent.length, 2);
 });
+
+it("opens a real window when the app runs only without a screen, or has none", async () => {
+	// Only a program's test browser runs: another process of the app is started, for the person.
+	driver.windowless = true;
+	driver.unseen = [7];
+	assert.equal((await desk.see({ app: "notes" })).app, "Notes");
+	assert.deepEqual(driver.opened, [{ bundle: "com.apple.Notes", fresh: true }]);
+	// It runs, and every window of it is closed: opened as its Dock icon would.
+	driver = Object.assign(fakeDriver(), { windowless: true });
+	desk = new Desk({ driver, session: "t", settings: () => settings, show: () => undefined, log: () => undefined });
+	assert.equal((await desk.see({ app: "notes" })).app, "Notes");
+	assert.deepEqual(driver.opened, [{ bundle: "com.apple.Notes", fresh: false }]);
+	assert.ok(
+		!driver.sent.some((each) => each.startsWith("launch_app")),
+		"not asked for behind the others, where it can't",
+	);
+});
+
+it("gives up soon while the person still speaks, so the agent's own work isn't held up", async () => {
+	driver.windowless = true;
+	driver.opens = false;
+	const began = Date.now();
+	await assert.rejects(desk.glance("notes"), /no window open/);
+	assert.ok(Date.now() - began < 4_000, `${Date.now() - began} ms`);
+});
+
+it("opens an address in front where there is no window for it", async () => {
+	driver.windowless = true;
+	await desk.see({ app: "notes", open: "https://example.com/" });
+	assert.deepEqual(driver.opened[0], { bundle: "com.apple.Notes", url: "https://example.com/", fresh: false });
+});

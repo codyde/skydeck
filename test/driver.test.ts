@@ -2,7 +2,8 @@
 // is asked again.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { DriverError, oneAtATime } from "../driver.ts";
+import { DriverError, oneAtATime, runningOf } from "../driver.ts";
+import { codeOf } from "../events.ts";
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -50,4 +51,18 @@ it("asks again while another program's call is under way, and gives up after a w
 		/gone/,
 	);
 	assert.equal(times, 1, "anything else is said at once");
+});
+
+it("knows a browser run by tests from a person's", () => {
+	assert.deepEqual(runningOf('"pid"=50278\n"ApplicationType"="Foreground"\n'), [{ pid: 50278, seen: true }]);
+	assert.deepEqual(runningOf('"pid"=1451\n"ApplicationType"="BackgroundOnly"\n'), [{ pid: 1451, seen: false }]);
+	// One in the menu bar has windows too.
+	assert.deepEqual(runningOf('"pid"=8 "ApplicationType"="UIElement"'), [{ pid: 8, seen: true }]);
+	assert.deepEqual(runningOf(""), []);
+});
+
+it("logs what went wrong by its kind, never what was on the screen", () => {
+	assert.equal(codeOf(new DriverError("background_unavailable: “Shannon” is behind")), "background_unavailable");
+	assert.equal(codeOf(new Error("Google Chrome has no window open, and opening one didn't work.")), "no window");
+	assert.equal(codeOf(new Error("“Dinner with Shannon” isn't there")), "refused or failed");
 });

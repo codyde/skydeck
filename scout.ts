@@ -126,6 +126,10 @@ export const isBrowser = (bundle: string): boolean =>
 		bundle,
 	);
 
+/** Those that take a request for a new window from their command line. */
+export const isChromium = (bundle: string): boolean =>
+	/^(com\.google\.Chrome|com\.microsoft\.edgemac|com\.brave\.Browser|com\.vivaldi\.)/.test(bundle);
+
 /** Sites people name by a word. */
 const SITES: Readonly<Record<string, string>> = {
 	gmail: "mail.google.com",

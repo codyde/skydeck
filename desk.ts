@@ -8,6 +8,7 @@
 import { createHash } from "node:crypto";
 import type { Ahead, App, Ask, Entry, Look, RunArgs, Shot, Step } from "./contract.ts";
 import type { Driver } from "./driver.ts";
+import { codeOf } from "./events.ts";
 import { hud } from "./hud.ts";
 import {
 	describe,
@@ -21,7 +22,7 @@ import {
 	riskOf,
 	targetOf,
 } from "./risk.ts";
-import { isBrowser, openable, type ScoutStep } from "./scout.ts";
+import { isBrowser, isChromium, openable, type ScoutStep } from "./scout.ts";
 import {
 	type Box,
 	changesOf,
@@ -51,6 +52,8 @@ export type DeskParts = {
 	};
 	readonly show: (shot: Shot) => void;
 	readonly log: (entry: Entry) => void;
+	/** What kind of work took how long, and how it failed: no names, for the events. */
+	readonly trace?: (kind: string, ms: number, failed?: string) => void;
 };
 
 /** A refusal in words the agent reads. */
@@ -91,6 +94,10 @@ const POLL_MS = 60;
 const FIND_MS = 4_000;
 /** How long a window without a change counts as quiet. */
 const QUIET_MS = 1_200;
+/** How long an app gets to open its first window: started cold it takes a few seconds. */
+const OPEN_MS = 8_000;
+/** And ahead of a person still speaking. */
+const AHEAD_OPEN_MS = 2_500;
 const APPROVALS_MAX = 50;
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -125,7 +132,7 @@ export class Desk {
 			hud.tell({ type: "status", mood: "acting", text: `Looking at ${app.name}` });
 			if (args.open !== undefined) {
 				if (!/^https?:\/\//i.test(args.open)) throw new Refused("`open` takes an http or https address.");
-				await this.#call("launch_app", { bundle_id: app.bundle, urls: [args.open] });
+				await this.#openIn(app, args.open);
 				this.#note(`Opened ${args.open} in ${app.name}`, true);
 				await pause(400);
 				const loaded = await this.#settled(await this.#read(app, false), QUIET_MS, 5_000);
@@ -154,12 +161,14 @@ export class Desk {
 			this.#checkRunning();
 			if (name === "") {
 				// What they look at as they begin: read as it is, nothing brought forward.
-				const { structured } = await this.#call("list_apps", {});
-				const front = rows(structured.apps).find((each) => each.active === true);
-				const { seen, raw } = await this.#read(await this.#allowedApp(text(front?.bundle_id) || "nothing"), false);
+				const front = await this.#parts.driver.front();
+				const { seen, raw } = await this.#read(await this.#allowedApp(front || "nothing"), false);
 				return this.#ahead(seen, text(raw.tree_markdown));
 			}
-			const { seen, raw } = await this.#read(await this.#allowedApp(name), false);
+			const app = await this.#allowedApp(name);
+			// Only a moment for one without a window: the agent's own work waits behind this.
+			await this.#window(app, AHEAD_OPEN_MS);
+			const { seen, raw } = await this.#read(app, false);
 			await this.#raise(seen.window);
 			this.#note(`Opened ${seen.app.name} while you spoke`, true);
 			return this.#ahead(seen, text(raw.tree_markdown));
@@ -180,7 +189,7 @@ export class Desk {
 				throw new Refused("Every step is asked.");
 			if ("site" in step) {
 				if (!isBrowser(before.app.bundle)) throw new Refused("No browser in front.");
-				await this.#call("launch_app", { bundle_id: before.app.bundle, urls: [`https://${step.site}/`] });
+				await this.#openIn(before.app, `https://${step.site}/`);
 				this.#note(`Opened ${step.site} while you spoke`, true);
 				await pause(400);
 				await this.#settled(await this.#read(before.app, false), 500, 4_000);
@@ -294,6 +303,8 @@ export class Desk {
 			for (const [index, asked] of args.steps.entries()) {
 				const line = (said: string) => report.push(`${index + 1}. ${said}`);
 				let words = describe(asked, []);
+				const began = Date.now();
+				const trace = (failed?: string) => this.#parts.trace?.(asked.do, Date.now() - began, failed);
 				try {
 					if (stopped()) throw new Stopped();
 					if (asked.do === "until") {
@@ -302,6 +313,7 @@ export class Desk {
 						now = seen;
 						dirty = false;
 						line(`${words}: ${met ? "done" : "still waiting when the time was up"}`);
+						trace(met ? undefined : "never showed");
 						if (!met) break;
 						continue;
 					}
@@ -353,12 +365,14 @@ export class Desk {
 					}
 					line(`${words}: ${said}`);
 					this.#note(capital(words), true);
+					trace();
 				} catch (error) {
 					if (error instanceof Stopped) {
 						line(STOPPED);
 						this.#note("Stopped by a person", false);
 						return { report: report.join("\n"), look: null };
 					}
+					trace(codeOf(error));
 					line(`${words}: FAILED, the steps after it were not taken. ${why(error)}`);
 					this.#note(`${capital(words)}: failed`, false);
 					break;
@@ -474,13 +488,31 @@ export class Desk {
 		return [...found];
 	}
 
+	/** The app's processes a person could see, and whether it only runs without a screen (`hidden`: a program's tests). */
+	async #running(app: App): Promise<{ readonly pids: readonly number[]; readonly hidden: boolean }> {
+		// By process: names repeat between apps, a bundle id doesn't.
+		const all = await this.#parts.driver.running(app.bundle);
+		const pids = all.filter(({ seen }) => seen).map(({ pid }) => pid);
+		return { pids, hidden: all.length > 0 && pids.length === 0 };
+	}
+
+	/** Opens a web address in the app, bringing it forward where the driver can't do it behind the others. */
+	async #openIn(app: App, url: string): Promise<void> {
+		const { hidden } = await this.#running(app);
+		if (!hidden && (await this.#front(app)) !== undefined) {
+			try {
+				await this.#call("launch_app", { bundle_id: app.bundle, urls: [url] });
+				return;
+			} catch (error) {
+				if (!/background_unavailable/.test(why(error))) throw error;
+			}
+		}
+		await this.#parts.driver.open(app.bundle, { url, fresh: hidden });
+	}
+
 	/** The app's front window, if it has one. */
 	async #front(app: App): Promise<Window | undefined> {
-		// By process: names repeat between apps, a bundle id doesn't.
-		const { structured } = await this.#call("list_apps", {});
-		const pids = rows(structured.apps)
-			.filter((each) => text(each.bundle_id) === app.bundle && each.running === true)
-			.map((each) => number(each.pid));
+		const { pids } = await this.#running(app);
 		const found = await Promise.all(
 			pids.map(async (pid) => rows((await this.#call("list_windows", { pid })).structured.windows)),
 		);
@@ -498,24 +530,30 @@ export class Desk {
 			: { pid: number(front.pid), id: number(front.window_id), title: text(front.title) };
 	}
 
-	/** The app's front window: one is opened in the background when it has none, as a click on its Dock icon would. */
-	async #window(app: App): Promise<Window> {
+	/** The app's front window. One without any is opened, in front if it takes that; `most`: how long that may take. */
+	async #window(app: App, most = OPEN_MS): Promise<Window> {
 		const open = await this.#front(app);
 		if (open !== undefined) return open;
-		await this.#call("launch_app", { bundle_id: app.bundle });
-		const until = Date.now() + 8_000;
-		let reopened = false;
-		while (Date.now() < until) {
+		const { pids, hidden } = await this.#running(app);
+		const began = Date.now();
+		// Not running: started behind the others, and raised once read. Running without a window: only in front will it do.
+		if (pids.length === 0 && !hidden) await this.#call("launch_app", { bundle_id: app.bundle });
+		else await this.#parts.driver.open(app.bundle, { fresh: hidden });
+		let asked = 0;
+		while (Date.now() - began < most) {
 			await pause(150);
 			const window = await this.#front(app);
 			if (window !== undefined) return { ...window, opened: true };
-			// Running without a window: asked again to open one.
-			if (!reopened && Date.now() > until - 7_500) {
-				reopened = true;
-				await this.#parts.driver.reopen(app.bundle);
+			const waited = Date.now() - began;
+			if (asked === 0 && waited > 1_500) {
+				asked = 1;
+				await this.#parts.driver.open(app.bundle);
+			} else if (asked === 1 && waited > 3_000 && isChromium(app.bundle)) {
+				asked = 2;
+				await this.#parts.driver.open(app.bundle, { window: true });
 			}
 		}
-		throw new Refused(`${app.name} has no window open.`);
+		throw new Refused(`${app.name} has no window open, and opening one didn't work.`);
 	}
 
 	/** Reads window `window`; one that shows Pi is refused: there the agent could answer its own questions. */
