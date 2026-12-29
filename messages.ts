@@ -50,7 +50,8 @@ export const messages = skydeckPlugin.messages({
 		voiceStarting: "Starting on your Mac…",
 		voiceTurnOn: "Turn on voice",
 		voiceTurnOff: "Turn off voice",
-		noHelper: "Skydeck's Mac helper isn't built yet: run helper/build.sh in the plugin's folder.",
+		noHelper:
+			"Skydeck's Mac helper couldn't be downloaded. Check the connection and try again, or build it yourself: the README says how.",
 		voiceNeedsSession: "Voice needs a computer inside a session: there is nobody to talk to here.",
 		spoken: "Said on the Mac",
 		liveTitle: (minutes: number, directions: number) =>

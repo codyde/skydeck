@@ -11,14 +11,7 @@ Beta, for macOS 14 or later and Pi Roam 1.12 or later. It uses [Cua Driver](http
 1. **Cua Driver** (built with 0.88.0). Download `https://cua.ai/driver/install.sh`, read it, run it. Then run `~/.local/bin/cua-driver permissions grant` and allow **Cua Driver** under Accessibility and Screen Recording. Optional: `~/.local/bin/cua-driver telemetry disable`.
 2. **The plugin.** In Pi, open the Plugins page, choose **Add plugin** and enter `git:github.com/codyde/skydeck`.
 3. **A Computer.** In a session, **+ New**, then **Computer**, and allow the apps it may use. Typed requests work from here.
-4. **Voice**, if you want it. It needs a small Mac app, which you build yourself with Apple's command line tools (`xcode-select --install`):
-
-   ```sh
-   git clone https://github.com/codyde/skydeck.git
-   skydeck/helper/build.sh
-   ```
-
-   Then press **Turn on voice** in the Computer and allow the microphone and speech recognition. With a signing identity of your own, `SKYDECK_SIGN="<identity>" skydeck/helper/build.sh` keeps those permissions across builds. Build it again after an update of the plugin that changes `helper/`.
+4. **Voice**, if you want it. Press **Turn on voice** in the Computer and allow the microphone and speech recognition. The first time, it downloads Skydeck's small Mac app (signed, and notarized by Apple) to `~/Library/Application Support/Skydeck/`.
 5. **Set up the Skydeck space** in the Computer, if you want each live session in a thread of its own.
 
 ### Your own words
@@ -54,5 +47,7 @@ Tap ⌃⌥Space for a live session: the microphone stays open and each thing sai
 - Pictures are taken per look, not streamed: speed depends on the model. In a small test Claude Sonnet 5.6 on low was the fastest that got it right.
 
 ## Develop
+
+To use a Mac helper of your own instead of the published one, run `helper/build.sh` (needs `xcode-select --install`); `SKYDECK_SIGN="<signing identity>"` keeps macOS's permissions across builds. One at least as new as the plugin wants is left alone. `helper/release.sh` makes the published one.
 
 `npm run format`, `npm run check`, `npm test`. `desk.ts` holds the rules, `risk.ts` what needs a yes, `driver.ts` the driver.

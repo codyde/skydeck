@@ -23,9 +23,10 @@ import {
 import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
 import { AllowApp, AllowSteps, ComputerKind } from "./contract.ts";
 import { cuaDriver, type Driver } from "./driver.ts";
+import { haveHelper } from "./helper-app.ts";
 import { Full, Settings, serveWork, Work } from "./live.ts";
 import { messages } from "./messages.ts";
-import { helperInstalled, Pilot, servePilot } from "./pilot.ts";
+import { Pilot, servePilot } from "./pilot.ts";
 
 export default defineFacet((host, self) => serveComputers(host, self, cuaDriver));
 
@@ -69,11 +70,13 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 					if (!voice) return pilot.turnOff({ computer: thing }, ctx);
 					const who = ctx.principal;
 					if (who?.kind !== "person") throw forbidden("skydeck: a person turns voice on, from their own page");
-					if (!helperInstalled()) throw forbidden("skydeck: no helper", { message: messages.message("noHelper") });
 					const answer = await until(access.answer, () => true, ctx);
 					if (answer !== null && !answer.ticks.includes("send")) {
 						throw forbidden("skydeck: may not write here", { message: messages.message("voiceNeedsSession") });
 					}
+					await haveHelper().catch(() => {
+						throw forbidden("skydeck: no helper", { message: messages.message("noHelper") });
+					});
 					const where = answer === null ? { space: workspace } : { session: sessionOf(workspace) };
 					return pilot.turnOn({ computer: thing, person: who.person, name: who.name, ...where }, ctx);
 				},

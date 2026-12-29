@@ -18,7 +18,6 @@ import {
 } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer, type Server as NetServer, type Socket } from "node:net";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import {
 	allow,
@@ -66,6 +65,7 @@ import {
 import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type Ahead, ComputerId, ComputerKind, Spoken, VoicePage } from "./contract.ts";
+import { APP, FOLDER, haveHelper, helperInstalled, TEST } from "./helper-app.ts";
 import { type HudMessage, hud } from "./hud.ts";
 import { Work } from "./live.ts";
 import { Lookout } from "./lookout-contract.ts";
@@ -110,12 +110,6 @@ export const Pilot = skydeckPlugin.local("pilot", {
 		follow: method(obj({ session: SessionId })),
 	},
 });
-
-/** A test gives a folder of its own, and connects by itself instead of the app. */
-const TEST = process.env.SKYDECK_TEST_FOLDER;
-const FOLDER = TEST ?? join(homedir(), "Library/Application Support/Skydeck");
-const APP = join(FOLDER, "Skydeck.app");
-export const helperInstalled = () => TEST !== undefined || existsSync(APP);
 
 const FOLLOW_MS = 400;
 /** How long after its last step in an app a typed request still brings Pi back. */
@@ -1034,6 +1028,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				if (existsSync(kept) && helperInstalled()) {
 					try {
 						voice.set(JSON.parse(readFileSync(kept, "utf8")) as Voice);
+						await haveHelper();
+						if (ended) return;
 						await listen();
 						if (voice.value !== null) keep(voice.value.computer);
 						const space = voice.value?.space;

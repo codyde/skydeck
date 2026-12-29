@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.10.0]
+
+- **Turn on voice** downloads the Mac helper: signed, notarized by Apple, and only ever the file published for this version. Nothing to build.
+
 ## [0.9.0]
 
 - Named `skydeck` (was under a personal name). Pi takes it as a new plugin: make its Computer, allowed apps and voice again.
