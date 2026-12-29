@@ -1,6 +1,6 @@
 // The Skydeck space's page in the whole app: a space opens with it, it lists the sessions with what came of them, and
 // says what to do now. `SKYDECK_SHOTS=<folder>` keeps screenshots.
-import { mkdtempSync, readdirSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +18,9 @@ import { pluginCopy } from "../plugin-copy.ts";
 
 process.env.SKYDECK_TEST_FOLDER = mkdtempSync(join(tmpdir(), "skydeck-home-"));
 process.env.SKYDECK_TEST_DRIVER = fileURLToPath(new URL("../fake-cua.mjs", import.meta.url));
+// Typefaces of the person's own, when a look at the screenshots wants them.
+if (process.env.SKYDECK_FONTS !== undefined)
+	cpSync(process.env.SKYDECK_FONTS, join(process.env.SKYDECK_TEST_FOLDER, "fonts"), { recursive: true });
 const ROOT = await pluginCopy();
 
 const DONE = [
@@ -135,6 +138,7 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	await shot("home");
 	await page.browser.wait('document.querySelector("[data-skydeck-home-live]") !== null');
 	await page.browser.colorScheme("light");
+	await new Promise((resolve) => setTimeout(resolve, 400));
 	await shot("home-light");
 	await page.browser.colorScheme("dark");
 	await page.browser.size({ width: 390, height: 844, phone: true });

@@ -44,32 +44,32 @@ final class DeckModel: ObservableObject {
 	var drag: (Bool) -> Void = { _ in }
 }
 
-private let blue = Color(red: 0.04, green: 0.52, blue: 1)
-
-/// The one mark: its line swells with the voice, runs round while working, is orange for a question, ticked when done.
+/// The one mark: its line swells with the voice, runs round while working, has a dot for a question, a tick when done.
 struct RingMark: View {
 	let mood: Mood
 	@ObservedObject var model: DeckModel
 	@Environment(\.accessibilityReduceMotion) private var still
 	@State private var turning = false
+	@Environment(\.colorScheme) private var scheme
 
 	private var works: Bool { mood == .thinking || mood == .acting }
+	private var frost: Frost { Frost.of(scheme) }
 	private var color: Color {
 		switch mood {
-		case .waiting: return .orange
-		case .stopped, .problem: return Color(white: 0.6)
-		default: return blue
+		case .problem: return Color(frost.error)
+		case .stopped: return Color(frost.dim)
+		default: return Color(frost.accent)
 		}
 	}
 
 	var body: some View {
 		ZStack {
-			Circle().stroke(.white.opacity(0.2), lineWidth: 2.5)
+			Circle().stroke(Color(frost.edge), lineWidth: 2.5)
 			if works {
 				Circle().trim(from: 0, to: 0.3)
-					.stroke(blue, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+					.stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
 					.rotationEffect(.degrees(turning ? 360 : 0))
-					.animation(still ? nil : .linear(duration: 0.9).repeatForever(autoreverses: false), value: turning)
+					.animation(still ? nil : .linear(duration: 0.7).repeatForever(autoreverses: false), value: turning)
 					.onAppear { turning = true }
 					.onDisappear { turning = false }
 			} else {
@@ -77,13 +77,14 @@ struct RingMark: View {
 					.stroke(color, lineWidth: 2.5 + (mood == .listening && !still ? CGFloat(model.level) * 5 : 0))
 					.animation(.easeOut(duration: 0.08), value: model.level)
 			}
+			if mood == .waiting { Circle().fill(color).frame(width: 7, height: 7) }
 			if mood == .done {
 				Path { path in
 					path.move(to: CGPoint(x: 5.5, y: 9.6))
 					path.addLine(to: CGPoint(x: 8.2, y: 12.2))
 					path.addLine(to: CGPoint(x: 12.8, y: 6.4))
 				}
-				.stroke(.white, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+				.stroke(Color(frost.fg), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
 			}
 		}
 		.frame(width: 18, height: 18)
@@ -91,18 +92,44 @@ struct RingMark: View {
 	}
 }
 
+/// The corner of a main button: a fine grid of dots, fading in from the left.
+private struct Dots: View {
+	var body: some View {
+		Canvas { context, size in
+			for x in stride(from: size.width - 2, to: 0, by: -4) {
+				for y in stride(from: 2, to: size.height, by: 4) {
+					context.fill(Path(ellipseIn: CGRect(x: x - 1.1, y: y - 1.1, width: 2.2, height: 2.2)), with: .foreground)
+				}
+			}
+		}
+		.frame(width: 16)
+		.mask(LinearGradient(colors: [.clear, .black], startPoint: .init(x: 0.1, y: 0.3), endPoint: .init(x: 1, y: 0.7)))
+		.opacity(0.32)
+		.padding(2)
+		.allowsHitTesting(false)
+	}
+}
+
 private struct DeckButton: ButtonStyle {
 	var strong = false
+	@Environment(\.colorScheme) private var scheme
+
 	func makeBody(configuration: Configuration) -> some View {
+		let frost = Frost.of(scheme)
+		let shape = RoundedRectangle(cornerRadius: 5)
 		configuration.label
-			.font(.system(size: 13, weight: .medium))
-			.foregroundStyle(.white)
+			.font(Face.mono(12, bold: strong))
+			.tracking(-0.3)
 			.lineLimit(1)
 			.fixedSize()
-			.padding(.horizontal, 12)
-			.padding(.vertical, 5)
-			.background(strong ? AnyShapeStyle(blue) : AnyShapeStyle(.white.opacity(0.16)), in: RoundedRectangle(cornerRadius: 7))
-			.opacity(configuration.isPressed ? 0.7 : 1)
+			.padding(.leading, 10)
+			.padding(.trailing, strong ? 23 : 10)
+			.frame(height: 28)
+			.foregroundStyle(Color(strong ? frost.onAccent : frost.fg))
+			.background(Color(strong ? frost.accent : frost.face), in: shape)
+			.overlay(alignment: .trailing) { if strong { Dots().foregroundStyle(Color(frost.onAccent)) } }
+			.overlay { if !strong { shape.strokeBorder(Color(frost.edge)) } }
+			.offset(y: configuration.isPressed ? 1 : 0)
 			.contentShape(Rectangle())
 	}
 }
@@ -113,6 +140,8 @@ struct DeckView: View {
 	let card: Card
 	@ObservedObject var model: DeckModel
 	@FocusState private var writing: Bool
+	@Environment(\.colorScheme) private var scheme
+	private var frost: Frost { Frost.of(scheme) }
 
 	var body: some View {
 		HStack(spacing: 13) {
@@ -126,18 +155,17 @@ struct DeckView: View {
 		.padding(.vertical, card.small ? 7 : 11)
 		.frame(width: card.small ? nil : DeckView.width)
 		.frame(minHeight: card.small ? nil : 58)
-		.background(Color(white: 0.09), in: shape)
-		.overlay(shape.stroke(.white.opacity(0.1), lineWidth: 1))
+		.background(Color(frost.face), in: shape)
+		.overlay(shape.strokeBorder(Color(frost.edge), lineWidth: 1))
 		.contentShape(shape)
 		.onTapGesture { if card.ask == nil, !card.typing { model.type() } }
 		.gesture(DragGesture(minimumDistance: 6).onChanged { _ in model.drag(true) }.onEnded { _ in model.drag(false) })
 		.onHover { model.hover($0) }
 		.fixedSize()
-		.environment(\.colorScheme, .dark)
 	}
 
 	private var shape: UnevenRoundedRectangle {
-		let radius: CGFloat = card.small ? 11 : 17
+		let radius: CGFloat = 11
 		return UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous)
 	}
 
@@ -146,8 +174,8 @@ struct DeckView: View {
 			if card.typing {
 				TextField("What should it do?", text: $model.draft)
 					.textFieldStyle(.plain)
-					.font(.system(size: 14, weight: .medium))
-					.foregroundStyle(.white)
+					.font(Face.sans(14))
+					.foregroundStyle(Color(frost.fg))
 					.focused($writing)
 					.onSubmit { model.send() }
 					.onExitCommand { model.close() }
@@ -156,15 +184,15 @@ struct DeckView: View {
 			} else if let ask = card.ask {
 				quiet(ask.title)
 				Text(ask.detail)
-					.font(.system(size: 14, weight: .medium))
-					.foregroundStyle(.white)
+					.font(Face.sans(14))
+					.foregroundStyle(Color(frost.fg))
 					.lineLimit(ask.whole ? nil : 2)
 					.fixedSize(horizontal: false, vertical: true)
 			} else {
 				if !card.top.isEmpty { quiet(card.top) }
 				Text(card.mood == .listening ? newest(card.main) : card.main)
-					.font(.system(size: 14, weight: .medium))
-					.foregroundStyle(.white)
+					.font(Face.sans(14))
+					.foregroundStyle(Color(frost.fg))
 					.lineLimit(card.mood == .listening ? 2 : 1)
 				if !card.below.isEmpty { quiet(card.below) }
 			}
@@ -179,7 +207,7 @@ struct DeckView: View {
 	}
 
 	private func quiet(_ text: String) -> some View {
-		Text(text).font(.system(size: 12)).foregroundStyle(.white.opacity(0.66)).lineLimit(1).truncationMode(.tail)
+		Text(text).font(Face.mono(11)).tracking(-0.25).foregroundStyle(Color(frost.dim)).lineLimit(1).truncationMode(.tail)
 	}
 
 	@ViewBuilder private var buttons: some View {
@@ -230,6 +258,8 @@ final class Deck {
 	private(set) var card = Card(mood: .done)
 
 	init() {
+		// White on white needs its edge.
+		window.hasShadow = true
 		model.drag = { [weak self] in self?.dragged($0) }
 	}
 
@@ -247,6 +277,7 @@ final class Deck {
 		host.layoutSubtreeIfNeeded()
 		settle(animated: !first)
 		window.orderFrontRegardless()
+		window.invalidateShadow()
 		if next.typing != window.writes {
 			window.writes = next.typing
 			if next.typing {
@@ -330,14 +361,18 @@ final class Hand {
 private final class OutlineView: NSView {
 	var radius: CGFloat = 12
 	override func draw(_ dirty: NSRect) {
-		let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), xRadius: radius, yRadius: radius)
-		path.lineWidth = 3
-		NSColor(red: 0.04, green: 0.52, blue: 1, alpha: 1).setStroke()
+		// Over any window, light or dark: the accent, on a line it stands out from.
+		let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: radius, yRadius: radius)
+		path.lineWidth = 4
+		Frost.now.onAccent.withAlphaComponent(0.55).setStroke()
+		path.stroke()
+		path.lineWidth = 2.5
+		Frost.now.accent.setStroke()
 		path.stroke()
 	}
 }
 
-/// The blue line round the window an agent uses: it goes where the window goes, and only shows while it is in front.
+/// The line round the window an agent uses: it goes where the window goes, and only shows while it is in front.
 final class Outline {
 	private let window = panel(clickable: false)
 	private let view = OutlineView()
@@ -400,20 +435,20 @@ private final class RingView: NSView {
 		let box = NSRect(x: 5, y: 5, width: bounds.width - 10, height: bounds.height - 10 - labelHeight)
 		let path = NSBezierPath(roundedRect: box, xRadius: 9, yRadius: 9)
 		path.lineWidth = 4
-		NSColor.white.withAlphaComponent(0.9).setStroke()
+		Frost.now.onAccent.withAlphaComponent(0.8).setStroke()
 		path.stroke()
 		path.lineWidth = 2.5
-		NSColor.systemBlue.setStroke()
+		Frost.now.accent.setStroke()
 		path.stroke()
 		guard !label.isEmpty else { return }
 		let style: [NSAttributedString.Key: Any] = [
-			.font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.white,
+			.font: Face.label(12), .foregroundColor: Frost.now.onAccent,
 		]
 		let text = label as NSString
 		let width = min(text.size(withAttributes: style).width + 18, bounds.width - 4)
 		let tag = NSRect(x: 2, y: bounds.height - 27, width: width, height: 24)
-		NSColor.systemBlue.setFill()
-		NSBezierPath(roundedRect: tag, xRadius: 8, yRadius: 8).fill()
+		Frost.now.accent.setFill()
+		NSBezierPath(roundedRect: tag, xRadius: 5, yRadius: 5).fill()
 		text.draw(in: tag.insetBy(dx: 9, dy: 4), withAttributes: style)
 	}
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.15.0]
+
+- One look everywhere, **Frost**, in light and dark as the Mac and Pi are set: the Deck, the line and rings on the screen, the Skydeck page, the Computer and the recap card.
+- Your own typefaces, from `~/Library/Application Support/Skydeck/fonts`.
+
 ## [0.14.0]
 
 - **The Deck** replaces the pill: a strip hanging from the menu bar, one width, your words over the step it is on, and only a ring when nothing is going on. Drag it left or right.

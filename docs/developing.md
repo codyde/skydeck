@@ -27,6 +27,7 @@ It needs Node 26.15.1 or later. To run your copy in Pi, add its folder under **P
 | `setup.ts`, `helper-app.ts`, `get-app.ts` | Getting the Mac ready, and the checked downloads |
 | `space.ts`, `home.tsx`, `space-icon.tsx` | The Skydeck space, its page and its icon |
 | `computer-view.tsx`, `live-card.tsx`, `go-live.tsx` | The rest of what people see in Pi |
+| `frost.module.css`, `helper/Frost.swift` | The look, in Pi and on the Mac |
 | `helper/` | The Mac app |
 
 While its session has a Computer, a model gets `computer_look`, `computer_act` (up to 20 steps, answering with what changed) and `computer_ask_app`. Agents make a Computer with `skydeck__computer__make`.

@@ -333,6 +333,17 @@ export const VoicePage = skydeckPlugin.remote("voice-page", {
 	},
 });
 
+/** A typeface of the person's own: one weight of Skydeck's text or its labels, as base64. */
+export const OwnFont = obj({ family: oneOf("Skydeck Sans", "Skydeck Mono"), weight: int(), data: str() });
+export type OwnFont = Static<typeof OwnFont>;
+export const OwnFonts = skydeckPlugin.remote("fonts", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: { all: method(undefined, arr(OwnFont)) },
+});
+
 /** What a live session's conversation begins with: how to go about it, and what the main chat was about (`about`). */
 export const LiveBriefing = skydeckPlugin.entry<{ about: string }>("live-briefing");
 

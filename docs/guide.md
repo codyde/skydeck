@@ -58,6 +58,15 @@ Put names it keeps getting wrong in `~/Library/Application Support/Skydeck/words
 { "Lighthouse": ["light house", "lite house"] }
 ```
 
+## Your own typefaces
+
+Skydeck follows your Mac's light or dark setting. To use typefaces of your own, put them in `~/Library/Application Support/Skydeck/fonts`, then restart Pi:
+
+- `Sans-Regular`, `Sans-Medium`, `Sans-SemiBold` and `Sans-Bold` for text
+- `Mono-Regular` and `Mono-Bold` for buttons and small labels
+
+They can be `.woff2`, `.ttf` or `.otf` files of up to 400 KB each. Leave out any you don't have.
+
 ## Update or remove
 
 **Update:** open **Plugins** and use **Check now** under Plugin updates. The Mac app for voice updates itself.

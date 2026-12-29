@@ -1,15 +1,18 @@
 // A live session in transcripts: its summary as a card in the main chat, opening the conversation it was had in, and the
 // line that conversation begins with.
-import { Button, Stack } from "@earendil-works/elanor-react";
+import { Stack } from "@earendil-works/elanor-react";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { navigate, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useOpenConversation } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { CSSProperties } from "react";
+import frost from "./frost.module.css";
+import { Button } from "./frost-button.tsx";
 import { messages } from "./messages.ts";
 
 const CARD: CSSProperties = {
-	border: "1px solid color-mix(in srgb, currentColor 18%, transparent)",
-	borderRadius: 10,
+	border: "1px solid var(--sd-line)",
+	borderRadius: 11,
+	background: "var(--sd-face)",
 	padding: "12px 16px",
 };
 const LIST: CSSProperties = { margin: 0, paddingLeft: 18, display: "grid", gap: 4 };
@@ -32,7 +35,7 @@ export function LiveSummaryCard({ entry }: { readonly entry: { readonly data: Su
 		.map((line) => line.replace(/^\s*[-*•]\s+/, "").trim())
 		.filter((line) => line !== "");
 	return (
-		<div data-skydeck-live-summary style={CARD}>
+		<div className={frost.frost} data-skydeck-live-summary style={CARD}>
 			<Stack gap="small">
 				<div style={HEAD}>
 					<strong>{t("liveTitle", minutes, directions)}</strong>

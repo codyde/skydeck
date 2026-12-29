@@ -1,5 +1,4 @@
 // The Skydeck space's own page: how to start talking, what the sessions there got done, and the window last seen.
-import { Button, ButtonLink } from "@earendil-works/elanor-react";
 import { type IdOf, idOf, type SelectionRow } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
@@ -19,8 +18,11 @@ import {
 import { Fragment, type ReactNode } from "react";
 import { Checklist, isReady } from "./computer-view.tsx";
 import { ComputerKind, SpaceSessions, VoicePage } from "./contract.ts";
+import frost from "./frost.module.css";
+import { Button } from "./frost-button.tsx";
 import styles from "./home.module.css";
 import { messages } from "./messages.ts";
+import { useOwnFonts } from "./own-fonts.ts";
 import { dayOf } from "./recaps.ts";
 import { isStandIn } from "./titles.ts";
 
@@ -31,13 +33,14 @@ const NOWHERE = {};
 type Computer = Held<typeof ComputerKind.contract, typeof READ>;
 
 export function SkydeckHome({ workspace }: WorkspaceViewProps) {
+	useOwnFonts();
 	const things = useThings(workspace, { kind: ComputerKind, from: "here" });
 	const row = things.kind === "ready" ? things.rows[0] : undefined;
 	const hold = useThing(ComputerKind, workspace, row === undefined ? undefined : idOf(ComputerKind, row), READ);
 	const { t } = useMessages(messages);
 	if (things.kind === "ready" && row === undefined)
 		return (
-			<div className={styles.home} data-skydeck-home>
+			<div className={`${frost.frost} ${styles.home}`} data-skydeck-home>
 				<div className={styles.head}>
 					<h1 className={styles.say}>{t("homeNoComputer")}</h1>
 				</div>
@@ -67,7 +70,10 @@ function Deck({
 	const live = voice.kind === "ready" && voice.held.data.live;
 	const settings = links.href({ kind: "thing", workspace, thing: computer });
 	return (
-		<div className={`${styles.home} ${live ? styles.live : ""}`} data-skydeck-home={live ? "live" : ""}>
+		<div
+			className={`${frost.frost} ${styles.home} ${live ? styles.live : ""}`}
+			data-skydeck-home={live ? "live" : ""}
+		>
 			{isReady(setup) || setup.driver === "unknown" ? (
 				<Head held={held} voice={voice} workspace={workspace} />
 			) : (
@@ -84,16 +90,21 @@ function Deck({
 			<div className={styles.body}>
 				<Sessions live={live} recaps={recaps} workspace={workspace} />
 				{shot !== null && (
-					<figure className={styles.window}>
-						<h2 className={styles.day}>{t("homeLast")}</h2>
-						<div className={styles.frame}>
-							<img alt={t("screenshot", shot.app)} src={`data:image/jpeg;base64,${shot.image}`} />
-							{shot.mark !== null && (
-								<span
-									className={styles.ring}
-									style={{ left: `${shot.mark.x * 100}%`, top: `${shot.mark.y * 100}%` }}
-								/>
-							)}
+					<figure className={`${frost.card} ${styles.window}`}>
+						<h2 className={frost.bar}>
+							{t("homeLast")}
+							{live && <span className={`${frost.state} ${frost.on}`}>{t("homeLiveState")}</span>}
+						</h2>
+						<div className={styles.stage}>
+							<div className={styles.frame}>
+								<img alt={t("screenshot", shot.app)} src={`data:image/jpeg;base64,${shot.image}`} />
+								{shot.mark !== null && (
+									<span
+										className={styles.ring}
+										style={{ left: `${shot.mark.x * 100}%`, top: `${shot.mark.y * 100}%` }}
+									/>
+								)}
+							</div>
 						</div>
 						<figcaption className={styles.caption}>
 							{shot.title === "" ? shot.app : `${shot.app}, ${shot.title}`}
@@ -111,9 +122,9 @@ function Deck({
 								apps.map(({ name }) => name),
 							)}
 				</span>
-				<ButtonLink hierarchy="tertiary" href={settings}>
+				<a className={frost.button} href={settings}>
 					{t("homeSettings")}
-				</ButtonLink>
+				</a>
 			</div>
 		</div>
 	);
@@ -191,11 +202,7 @@ function Head({
 			<div className={styles.actions}>
 				{act}
 				{page?.data.live !== true && (
-					<Button
-						data-skydeck-home-type
-						hierarchy="secondary"
-						onClick={() => navigate(homePath(["~new", workspace], CodingApp))}
-					>
+					<Button data-skydeck-home-type onClick={() => navigate(homePath(["~new", workspace], CodingApp))}>
 						{t("homeType")}
 					</Button>
 				)}
@@ -245,16 +252,17 @@ function Sessions({
 		.map((day) => ({ day, rows: hold.rows.filter((row) => dayOf(row.touchedAt, now) === day) }))
 		.filter(({ rows }) => rows.length > 0);
 	return (
-		<section>
+		<section className={frost.card}>
+			<h2 className={frost.bar}>{t("homeSessions")}</h2>
 			{days.length === 0 && (
-				<>
-					<h2 className={styles.title}>{t("homeFirst")}</h2>
+				<div className={styles.empty}>
+					<h3>{t("homeFirst")}</h3>
 					<p className={styles.note}>{t("homeFirstNote")}</p>
-				</>
+				</div>
 			)}
 			{days.map(({ day, rows }) => (
 				<Fragment key={day}>
-					<h2 className={styles.day}>{t(day)}</h2>
+					<h3 className={styles.day}>{t(day)}</h3>
 					<ul className={styles.list}>
 						{rows.map((row) => (
 							<Session
@@ -272,9 +280,11 @@ function Sessions({
 				</Fragment>
 			))}
 			{hold.moreAfter && (
-				<Button hierarchy="tertiary" onClick={() => action.run((ctx) => hold.more(ctx))} pending={action.pending}>
-					{t("homeMore")}
-				</Button>
+				<div className={styles.more}>
+					<Button onClick={() => action.run((ctx) => hold.more(ctx))} pending={action.pending}>
+						{t("homeMore")}
+					</Button>
+				</div>
 			)}
 		</section>
 	);

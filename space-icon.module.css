@@ -8,7 +8,7 @@
 }
 
 .live {
-	stroke: light-dark(#007aff, #0a84ff);
+	stroke: light-dark(#366484, #9bcce4);
 }
 
 /* The folder opens with its row, as Pi's own does: the row's fold says which. */

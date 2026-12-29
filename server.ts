@@ -1,5 +1,6 @@
 // The computer kind on the server. Making one hands this Mac to a session, so only who may use This device makes one.
 // What each caller gets of the computer's work is the kind's ticks'; the work's own rules are `desk.ts`'s.
+import { join } from "node:path";
 import {
 	type Context,
 	callerKeyOf,
@@ -23,7 +24,8 @@ import {
 import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
 import { AllowApp, AllowSteps, ComputerKind } from "./contract.ts";
 import { cuaDriver, type Driver } from "./driver.ts";
-import { haveHelper } from "./helper-app.ts";
+import { serveFonts } from "./fonts.ts";
+import { FOLDER, haveHelper } from "./helper-app.ts";
 import { Full, Recaps, Settings, serveWork, Work } from "./live.ts";
 import { messages } from "./messages.ts";
 import { Pilot, servePilot } from "./pilot.ts";
@@ -39,6 +41,7 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 	serveWork(host, makeDriver);
 	serveSetup(host);
 	serveSpace(host);
+	serveFonts(host, join(FOLDER, "fonts"));
 	thingServer(host, ComputerKind, {
 		values: [Settings, Full, Recaps],
 		implement: ({ thing, workspace, caller, self }) => {

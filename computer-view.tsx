@@ -1,6 +1,6 @@
 // A computer's live view: Stop always at the top, what the agent last saw with a dot where it last clicked, the allowed
 // apps, what needs a yes, and what it did.
-import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
+import { Input, Stack, Text } from "@earendil-works/elanor-react";
 import { Pi } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
@@ -12,7 +12,10 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { type CSSProperties, useState } from "react";
 import type { Ask, ComputerKind, SetupState, Switch } from "./contract.ts";
+import frost from "./frost.module.css";
+import { Button } from "./frost-button.tsx";
 import { messages } from "./messages.ts";
+import { useOwnFonts } from "./own-fonts.ts";
 
 export const COMPUTER_READ = [
 	"paused",
@@ -30,7 +33,12 @@ export const COMPUTER_READ = [
 const INFO = ["info"] as const;
 const ASKS: readonly Ask[] = ["risky", "every", "never"];
 
-const PAGE: CSSProperties = { height: "100%", overflow: "auto", padding: 16, boxSizing: "border-box" };
+const PAGE: CSSProperties = {
+	height: "100%",
+	overflow: "auto",
+	padding: "16px max(16px, 100% - 760px) 16px 16px",
+	boxSizing: "border-box",
+};
 const ROW: CSSProperties = { display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" };
 const FRAME: CSSProperties = { position: "relative", alignSelf: "flex-start", maxWidth: "100%", lineHeight: 0 };
 const PICTURE: CSSProperties = { maxWidth: "100%", maxHeight: "60vh", borderRadius: 8 };
@@ -40,8 +48,7 @@ const DOT: CSSProperties = {
 	height: 18,
 	margin: "-9px 0 0 -9px",
 	borderRadius: "50%",
-	border: "2px solid white",
-	background: "rgb(230 60 40 / 70%)",
+	border: "3px solid var(--sd-accent)",
 	boxShadow: "0 0 0 1px rgb(0 0 0 / 40%)",
 	pointerEvents: "none",
 };
@@ -49,6 +56,7 @@ const DOT: CSSProperties = {
 export function ComputerScreen({ held, workspace }: ThingViewProps<typeof ComputerKind, typeof COMPUTER_READ>) {
 	const { paused, ask, apps, shot, activity, full, voice, voiceNote, place, setup } = held.data;
 	const { control, edit } = held.can;
+	useOwnFonts();
 	// In Pi itself every chat has it, and its live sessions have no place of their own yet.
 	const at = useWorkspace(workspace, INFO);
 	const shared = at.kind === "ready" && at.held.data.info.kind === Pi.name;
@@ -68,7 +76,7 @@ export function ComputerScreen({ held, workspace }: ThingViewProps<typeof Comput
 		if (result?.kind === "done") navigate(`/at/w/${result.value}`);
 	};
 	return (
-		<div style={PAGE} data-skydeck>
+		<div className={frost.frost} style={PAGE} data-skydeck>
 			<Stack gap="medium">
 				<div style={ROW}>
 					{control !== undefined && (

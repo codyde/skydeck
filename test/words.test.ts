@@ -1,6 +1,10 @@
 // What the recognizer is told to expect, and an answer cut to the pill's one line.
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { it } from "node:test";
+import { fontsIn } from "../fonts.ts";
 import { inAWord } from "../pilot.ts";
 import { dayOf, firstLine, LAST_SESSION, lastRecap } from "../recaps.ts";
 import { isStandIn, standIn, titleOf } from "../titles.ts";
@@ -72,4 +76,17 @@ it("lists a recap by its first line, in plain words, and a session by its day", 
 		[noon - hour, noon - 13 * hour, noon - 40 * hour].map((at) => dayOf(at, noon)),
 		["today", "yesterday", "earlier"],
 	);
+});
+
+it("takes the person's typefaces by their names, and nothing else in the folder", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "skydeck-fonts-"));
+	for (const name of ["Sans-Medium.woff2", "mono-bold.TTF", "Sans-Heavy.woff2", "notes.txt", "Mono-Regular.exe"])
+		await writeFile(join(folder, name), "abc");
+	await writeFile(join(folder, "Sans-Bold.otf"), Buffer.alloc(500_000));
+	assert.deepEqual(await fontsIn(folder), [
+		{ family: "Skydeck Sans", weight: 500, data: "YWJj" },
+		{ family: "Skydeck Mono", weight: 700, data: "YWJj" },
+	]);
+	assert.deepEqual(await fontsIn(join(folder, "none")), []);
+	await rm(folder, { recursive: true });
 });

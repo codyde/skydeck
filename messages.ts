@@ -36,6 +36,8 @@ export const messages = skydeckPlugin.messages({
 		homeThis: "This session",
 		homeUnnamed: "Unnamed session",
 		homeLast: "Last seen",
+		homeSessions: "Sessions",
+		homeLiveState: "Live",
 		homeFull: "Full control is on: any app, without asking.",
 		homeApps: (names: readonly string[]) =>
 			names.length === 0
