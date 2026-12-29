@@ -1,0 +1,42 @@
+# Developing
+
+Skydeck is a Pi Roam plugin in TypeScript, with a small Mac app in Swift for voice.
+
+```sh
+git clone https://github.com/codyde/skydeck.git
+cd skydeck
+npm install
+npm run check
+npm test
+npm run test:page
+```
+
+It needs Node 26.15.1 or later. To run your copy in Pi, add its folder under **Plugins**, **Add plugin**. The tests use stand-ins and never touch your Mac's apps.
+
+## Where things are
+
+| File | What it does |
+| --- | --- |
+| `contract.ts` | The Computer (`skydeck.computer`): its state and methods |
+| `desk.ts`, `risk.ts` | The rules, and what needs a yes |
+| `driver.ts`, `screen.ts` | Talking to Cua Driver, and reading what it sees |
+| `worker.ts` | The agent's tools and instructions |
+| `pilot.ts`, `aside.ts`, `lookout.ts` | Voice, live sessions and their threads |
+| `scout.ts` | What is opened while you still speak |
+| `setup.ts`, `helper-app.ts`, `get-app.ts` | Getting the Mac ready, and the checked downloads |
+| `computer-view.tsx`, `live-card.tsx`, `go-live.tsx` | What people see in Pi |
+| `helper/` | The Mac app |
+
+While its session has a Computer, a model gets `computer_look`, `computer_act` (up to 20 steps, answering with what changed) and `computer_ask_app`. Agents make a Computer with `skydeck__computer__make`.
+
+## The Mac app
+
+To use your own build, install Apple's command line tools (`xcode-select --install`), then run:
+
+```sh
+helper/build.sh
+```
+
+With `SKYDECK_SIGN="<signing identity>"`, macOS keeps the microphone permission from one build to the next. Skydeck leaves a build alone when it is at least as new as the one the plugin wants.
+
+`helper/release.sh` builds, signs and notarizes a release, and writes its checksum to `helper-app.ts`.

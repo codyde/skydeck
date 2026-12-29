@@ -1,0 +1,36 @@
+# Troubleshooting
+
+## I can't find New Computer
+
+It is in the **⋯** menu beside **+ New**, not under **+ New** itself. If it isn't there, reload Pi. Then check that Skydeck is listed and on under **Plugins**, and that it is version 0.11.1 or later.
+
+## Get this Mac ready
+
+**Cua Driver doesn't install.** Check your connection, and that your account may add apps to the Applications folder. You can also install it yourself with [Cua's instructions](https://github.com/trycua/cua). Skydeck uses the one it finds.
+
+**A setting is on, but its step doesn't tick off.** Give it a few seconds. If macOS asks to quit and reopen Cua Driver, accept. If it still doesn't, turn Cua Driver off and on again in that setting.
+
+**Cua Driver isn't in the settings list.** Click **Open settings** again in the Computer. That makes Cua Driver ask macOS, which adds it to the list.
+
+## The agent doesn't use my apps
+
+- Check that the Computer doesn't say **Stopped**. If it does, click **Resume**.
+- Check that the app is under **Allowed apps**, or tell the agent to ask for it.
+- Password managers, System Settings, Keychain Access and Pi can't be allowed.
+- If it often clicks the wrong thing, try a model that can see pictures.
+
+## Voice
+
+**Turn on voice fails.** It downloads a small Mac app the first time, so check your connection. You can also [build it yourself](developing.md#the-mac-app).
+
+**⌃⌥Space does nothing.** Check that voice is on in the Computer, and that no other app uses the same shortcut. Voice works on the Mac that Pi runs on, not on one you open Pi from.
+
+**It doesn't hear me.** In System Settings, under Privacy & Security, allow Skydeck for Microphone and for Speech Recognition. Check that the right microphone is chosen under Sound.
+
+**It keeps getting a name wrong.** Add it to [your own words](guide.md#words-it-hears-wrong).
+
+## Report a problem
+
+[Open an issue](https://github.com/codyde/skydeck/issues) with your macOS version, whether your Mac has Apple silicon or Intel, and a screenshot of the Computer. Check the screenshot first: it shows the last window the agent saw.
+
+For voice problems, add the end of `~/Library/Application Support/Skydeck/events.log`. It says what happened and when, not what you said.

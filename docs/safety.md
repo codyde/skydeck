@@ -1,0 +1,35 @@
+# Safety
+
+What Skydeck allows, what it refuses, and what it can't prevent.
+
+## The rules
+
+Pi's server keeps these, whatever the model says:
+
+- **Only allowed apps.** Never password managers, System Settings, Keychain Access, Cua Driver or Pi, not even with full control.
+- **Risky steps wait for you.** These are controls named like Send, Buy or Delete, controls without a name, Return, line breaks and unusual shortcuts. Your yes covers exactly those steps, once.
+- **Password fields are never filled in.** A password manager's prompt on a web page can only be closed.
+- **Only people turn on full control.** The agent has no tool for it.
+- **Stop takes effect between two steps**, and only a person can resume.
+
+## The limits
+
+- **It isn't a sandbox.** An agent with the bash tool can run programs on your Mac, Cua Driver included. Turn off its coding tools where that matters.
+- **Risk is judged by the names on screen.** An app that labels things oddly can get past it.
+- **Voice speaks as you.** Anyone who can use your Mac's keyboard can start a live session in your name.
+
+## Where your data goes
+
+- **Windows:** pictures and text of the windows the agent uses go to your model provider. Everyone who can open the Computer in Pi can see its last picture.
+- **Speech:** it becomes text on your Mac. The text goes to your model provider.
+- **While you speak:** a small, fast model gets your words so far and the names of what is in the window, so it can start opening things. It only opens and scrolls. Its cost isn't in the session's total.
+- **Cua Driver:** it may send Cua anonymous usage data. To turn that off, run:
+
+  ```sh
+  /Applications/CuaDriver.app/Contents/MacOS/cua-driver telemetry disable
+  ```
+
+## What gets installed
+
+- **Cua Driver 0.88.0**, from Cua's release, in Applications. Skydeck checks that it is the exact published file, signed by Cua and notarized by Apple. One you already have is used as it is.
+- **Skydeck's Mac app**, for voice, in `~/Library/Application Support/Skydeck`. It gets the same checks, against Skydeck's own signature.

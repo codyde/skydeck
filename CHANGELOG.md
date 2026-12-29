@@ -3,6 +3,7 @@
 ## [0.11.1]
 
 - **New Computer** in the sidebar's ⋯, beside **+ New**: one click makes it and opens it. The README said the wrong place.
+- New docs: a short Get started, and a guide, troubleshooting, safety and developing pages.
 
 ## [0.11.0]
 

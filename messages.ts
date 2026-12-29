@@ -19,7 +19,7 @@ export const messages = skydeckPlugin.messages({
 		setupWhy: "Agents see and use apps through Cua Driver, a free app by Cua. This list ticks itself off.",
 		setupDriver: "Install Cua Driver",
 		setupDriverNote:
-			"About 60 MB, from Cua's own release into your Applications folder. It may send Cua anonymous usage data; the README says how to turn that off.",
+			"About 60 MB, from Cua's own release into your Applications folder. It may send Cua anonymous usage data; Skydeck's safety page says how to turn that off.",
 		setupInstall: "Install",
 		setupInstalling: "Installing…",
 		setupAccessibility: "Allow it to click and type",
@@ -30,7 +30,7 @@ export const messages = skydeckPlugin.messages({
 		setupOpen: "Open settings",
 		setupUnsupported: "Pi runs on a computer that isn't a Mac: Skydeck only works on macOS.",
 		setupFailed:
-			"Cua Driver couldn't be installed. Check the connection, and that you may add apps to the Applications folder, or install it yourself: the README says how.",
+			"Cua Driver couldn't be installed. Check the connection, and that you may add apps to the Applications folder, or install it yourself: see Skydeck's troubleshooting page.",
 		nothingYet: "Nothing seen yet. Ask the agent to do something in an app.",
 		screenshot: (app: string) => `What the agent last saw in ${app}`,
 		apps: "Allowed apps",
@@ -67,7 +67,7 @@ export const messages = skydeckPlugin.messages({
 		voiceTurnOn: "Turn on voice",
 		voiceTurnOff: "Turn off voice",
 		noHelper:
-			"Skydeck's Mac helper couldn't be downloaded. Check the connection and try again, or build it yourself: the README says how.",
+			"Skydeck's Mac helper couldn't be downloaded. Check the connection and try again, or build it yourself: see Skydeck's troubleshooting page.",
 		voiceNeedsSession: "Voice needs a computer inside a session: there is nobody to talk to here.",
 		spoken: "Said on the Mac",
 		liveTitle: (minutes: number, directions: number) =>
