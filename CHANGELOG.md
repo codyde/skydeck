@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.17.1]
+
+- Installs Cua Driver 0.88.2. One already there is used as it is.
+- Just after it starts, that version refuses calls while it checks its permissions: asked again, not given up on.
+- `npm run check:mac` tries what Skydeck asks of a real Mac, and times it.
+
 ## [0.17.0]
 
 - Finds the app you use when a program runs more copies of it: a browser run by automated tests hid the real one, which then "had no window".

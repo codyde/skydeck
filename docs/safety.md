@@ -33,5 +33,5 @@ Pi's server keeps these, whatever the model says:
 
 ## What gets installed
 
-- **Cua Driver 0.88.0**, from Cua's release, in Applications. Skydeck checks that it is the exact published file, signed by Cua and notarized by Apple. One you already have is used as it is.
+- **Cua Driver 0.88.2**, from Cua's release, in Applications. Skydeck checks that it is the exact published file, signed by Cua and notarized by Apple. One you already have is used as it is.
 - **Skydeck's Mac app**, for voice, in `~/Library/Application Support/Skydeck`. It gets the same checks, against Skydeck's own signature.

@@ -75,8 +75,11 @@ type Child = {
 	readonly request: (method: string, params: object) => Promise<Message>;
 };
 
-/** What it answers while another call is under way: nothing was done, so asking again is safe. */
-const BUSY = /call is in progress|call still stopping|turn is in progress/i;
+/**
+ * What it answers while another call is under way, or while it still checks its permissions just after it started:
+ * nothing was done, so asking again is safe.
+ */
+const BUSY = /call is in progress|call still stopping|turn is in progress|permissions_pending/i;
 const BUSY_MS = 4_000;
 
 /**

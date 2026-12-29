@@ -10,9 +10,10 @@ npm run check
 npm test
 npm run test:page
 helper/test.sh
+npm run check:mac
 ```
 
-It needs Node 26.15.1 or later. To run your copy in Pi, add its folder under **Plugins**, **Add plugin**. The tests use stand-ins and never touch your Mac's apps.
+It needs Node 26.15.1 or later. To run your copy in Pi, add its folder under **Plugins**, **Add plugin**. The tests use stand-ins and never touch your Mac's apps. `check:mac` does: it uses Calculator, a scratch file in TextEdit and the browser you have open, and times each step. Run it before a release and after a new Cua Driver.
 
 ## Where things are
 

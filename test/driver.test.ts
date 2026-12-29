@@ -30,9 +30,12 @@ it("makes calls wait for each other, a failed one too", async () => {
 it("asks again while another program's call is under way, and gives up after a while", async () => {
 	let times = 0;
 	const busy = new DriverError("A call is in progress. No actions queued.");
+	const starting = new DriverError(
+		"permissions_pending: no action started, retry after the permission gate completes",
+	);
 	const answer = await oneAtATime(async () => {
 		times += 1;
-		if (times < 3) throw busy;
+		if (times < 3) throw times === 1 ? starting : busy;
 		return "opened";
 	});
 	assert.deepEqual([answer, times], ["opened", 3]);

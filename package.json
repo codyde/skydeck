@@ -1,6 +1,6 @@
 {
 	"name": "pi-skydeck",
-	"version": "0.17.0",
+	"version": "0.17.1",
 	"description": "Lets any model you use in Pi see and operate this Mac: it reads app windows, clicks and types in the apps you allow, asks before risky steps, and shows you what it sees with a Stop button.",
 	"keywords": [
 		"pi-roam-plugin"
@@ -31,6 +31,7 @@
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
+		"check:mac": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register check/mac.ts",
 		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/page/*.test.ts\""
 	}
 }

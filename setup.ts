@@ -13,11 +13,11 @@ import { skydeckPlugin } from "./plugin.ts";
 const APP = "/Applications/CuaDriver.app";
 /** The release Skydeck was built with, as Cua published it. */
 export const CUA: Published = {
-	url: "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.88.0/cua-driver-rs-0.88.0-darwin-universal.tar.gz",
-	sha256: "ce88f109fd9ae6bcaf5f10ae53bfb59ae750c35761b1546c363513f8dffb22c1",
+	url: "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.88.2/cua-driver-rs-0.88.2-darwin-universal.tar.gz",
+	sha256: "65a1c85a7399368c820e4e02510d7434d82521a7108ac2ed00ac68a770f0ceac",
 	signed: '=anchor apple generic and identifier "com.trycua.driver" and certificate leaf[subject.OU] = "YCK386LBJ7"',
 	packed: "tgz",
-	inside: "cua-driver-rs-0.88.0-darwin-universal",
+	inside: "cua-driver-rs-0.88.2-darwin-universal",
 	most: { bytes: 200 * 1024 * 1024, ms: 10 * 60_000 },
 };
 const PANES = {
