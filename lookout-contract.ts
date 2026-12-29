@@ -1,0 +1,38 @@
+// The scout's contract: served on a session's worker, where its models are (`lookout.ts`), and asked by the server
+// (`pilot.ts`), which is why it stands apart from the worker's code.
+import { arr, int, method, obj, Session, SessionId, str } from "@earendil-works/pi-roam/v1";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { skydeckPlugin } from "./plugin.ts";
+
+const SUMMED = {
+	conversation: ConversationKey,
+	name: str({ max: 100 }),
+	summary: str({ max: 20_000 }),
+	minutes: int({ min: 0 }),
+	directions: int({ min: 0 }),
+};
+
+export const Lookout = skydeckPlugin.remote("lookout", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	methods: {
+		/** Gets the models ready: a person began to speak. */
+		warm: method(),
+		/** A name for what `ask` tells, by a small cheap model; `""`: none. */
+		title: method(obj({ ask: str({ max: 20_000 }) }), str()),
+		/** How the session's models are called, newest first. */
+		terms: method(undefined, arr(str())),
+		/** Opens a live session's own conversation, named `name`. */
+		openAside: method(obj({ name: str({ max: 100 }), about: str({ max: 6_000 }) }), ConversationKey),
+		/** What the main chat was about lately, for a live session held elsewhere. */
+		recent: method(undefined, str()),
+		/** Puts a live session's summary in the main chat, waking nobody. */
+		tell: method(obj({ ...SUMMED, session: SessionId })),
+		/** Ends it: its summary goes to the main chat (`""`: none), and it is archived. */
+		closeAside: method(obj(SUMMED)),
+		/** The model's answer to one ask of the scout; `""`: no model, or none in time. */
+		think: method(obj({ ask: str({ max: 20_000 }) }), str()),
+	},
+});

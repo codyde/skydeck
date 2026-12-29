@@ -1,0 +1,1218 @@
+// Voice on the Mac: which session what is said goes to, and the line to the helper (`helper/`), which hears the shortcut,
+// turns speech into text on the Mac, draws, and stops. One session at a time has the voice: the one a person last turned
+// it on for, from their own page. What is said goes in as that person's message; the helper itself decides nothing.
+//
+// The line is a Unix socket in a folder only this user can open, one per Pi. The helper app is started while voice is on
+// and told to quit when it goes off.
+import { execFile } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import {
+	appendFileSync,
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
+import { readFile } from "node:fs/promises";
+import { createServer, type Server as NetServer, type Socket } from "node:net";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import {
+	allow,
+	BACKGROUND_CONTEXT,
+	bool,
+	type Ctx,
+	callerKeyOf,
+	constant,
+	contribute,
+	deny,
+	type FacetHost,
+	type FolderPath,
+	forbidden,
+	int,
+	invalid,
+	method,
+	nul,
+	obj,
+	opt,
+	PersonId,
+	type PiRoamPrincipal,
+	SelectionList,
+	SessionId,
+	type Static,
+	sessionOf,
+	str,
+	union,
+	until,
+	Workspace,
+	WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import {
+	makeThing,
+	makeWorkspace,
+	OneThing,
+	ServerRuntime,
+	SessionAccess,
+	serveSelections,
+	Things,
+} from "@earendil-works/pi-roam/v1/server";
+import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
+import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { type Ahead, ComputerId, ComputerKind, Spoken, VoicePage } from "./contract.ts";
+import { type HudMessage, hud } from "./hud.ts";
+import { Work } from "./live.ts";
+import { Lookout } from "./lookout-contract.ts";
+import { messages } from "./messages.ts";
+import { skydeckPlugin } from "./plugin.ts";
+import { appSaid, mayOpen, scoutAsk, scoutStep, siteSaid } from "./scout.ts";
+import { isStandIn, standIn, titleAsk } from "./titles.ts";
+import { mended, type OwnWords, ownWords, vocabulary } from "./words.ts";
+
+/** Whose voice goes to which session, through which computer. */
+const Voice = obj({
+	computer: ComputerId,
+	person: PersonId,
+	name: str(),
+	/** The chat it is for, or the space each live session gets a thread in: one of the two. */
+	session: opt(SessionId),
+	space: opt(WorkspaceId),
+});
+type Voice = Static<typeof Voice>;
+
+export const Pilot = skydeckPlugin.local("pilot", {
+	version: 1,
+	params: {},
+	members: {
+		voice: union([Voice, nul()]),
+		connected: bool(),
+		/** What a person must do before it hears them; `""`: nothing. */
+		missing: str(),
+		turnOn: method(Voice),
+		turnOff: method(obj({ computer: ComputerId })),
+		/** Makes Skydeck's own space for an owner, moves computer `from`'s choices and the voice there; its id. */
+		setUpSpace: method(obj({ from: ComputerId, person: PersonId, name: str() }), WorkspaceId),
+		/** Sends words to a chat of the voice's person by its name, when they just said so. */
+		sendTo: method(obj({ computer: ComputerId, chat: str(), text: str() }), obj({ chat: str() })),
+		live: bool(),
+		/** The chat the live session is for; `""`: none. */
+		tied: str(),
+		show: obj({ session: str(), count: int() }),
+		/** Starts a live session for chat `session`, for the voice's person. */
+		goLive: method(obj({ session: SessionId, person: PersonId })),
+		/** Shows how session `session`'s run ends, while voice is on. */
+		follow: method(obj({ session: SessionId })),
+	},
+});
+
+/** A test gives a folder of its own, and connects by itself instead of the app. */
+const TEST = process.env.SKYDECK_TEST_FOLDER;
+const FOLDER = TEST ?? join(homedir(), "Library/Application Support/Skydeck");
+const APP = join(FOLDER, "Skydeck.app");
+export const helperInstalled = () => TEST !== undefined || existsSync(APP);
+
+const FOLLOW_MS = 400;
+/** How long after its last step in an app a typed request still brings Pi back. */
+const BACK_MS = 60_000;
+/** How long what was begun ahead may take to end once they finished speaking. */
+const SETTLE_MS = 300;
+/** How long a live session's last work may still take before it is summed up as it is. */
+const WORK_MS = 15 * 60_000;
+const SUMMARY = `The live session is over. Write its summary for the main chat, for the user and the agent there. One to eight lines, each beginning "- ", of what was done and found, plainly, with the names and numbers that matter. Say what failed. Then a line "- Still open: …" for each thing unfinished or waiting for the user. No codes, passwords or sign-in links, and nothing private they didn't ask about. Nothing but those lines, and no tools.`;
+const UNSAID = `You ended without a word, and the user sees no chat. Say in a few words where this stands: done, or what it waits for ("Waiting for your Touch ID."). No tools.`;
+/** How long after a live session the next one goes on in its thread. */
+const SAME_THREAD_MS = 10 * 60_000;
+const FRESH =
+	/^(?:please )?(?:(?:start|open|begin|make)(?: up)? )?(?:a )?(?:new|fresh) (?:live session|skydeck (?:thread|session))[.!]?$/i;
+/** How long after they said it a send to a chat still is what they asked for. */
+const SEND_MS = 90_000;
+const SENDS = /\b(?:send|share|pass|post|put|give|forward|drop|add|tell|message)\b/i;
+const CHATS_MAX = 500;
+const LINE_MAX = 64 * 1024;
+
+const NOTHING = { session: "", count: 0 };
+
+/** Every chat in Pi, for a send to one by its name. */
+const Chats = skydeckPlugin.selection("chats", { kinds: [SessionWorkspace], depth: "everything", sort: [] });
+
+/** The words of a name that tell it apart. */
+const plainWords = (name: string): string[] =>
+	name
+		.toLowerCase()
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter((each) => each !== "" && !/^(the|a|an|my|chat|thread|session|pi)$/.test(each));
+
+/** Calls a session `name`, as the server, which may. */
+export async function renameSession(session: SessionId, name: string, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+	const at = withTicks(await ctx.get(Workspace, { workspace: session }), "rename");
+	if (at === undefined) throw new Error("no rename there");
+	await at.setName({ name }, ctx);
+}
+
+export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
+	serveSelections(host, [Chats]);
+	host.serve(
+		VoicePage,
+		(_params, principal, _admitted, self) => {
+			const pilot = self.get(Pilot, {});
+			const person = principal.kind === "person" ? principal.person : undefined;
+			const mine = (value: Voice | null) => value !== null && value.person === person;
+			return {
+				mine: self.derive([pilot.voice, pilot.connected], ([value, connected]) => mine(value) && connected),
+				live: self.derive([pilot.voice, pilot.live], ([value, live]) => mine(value) && live),
+				tied: self.derive([pilot.voice, pilot.tied], ([value, tied]) => (mine(value) ? tied : "")),
+				show: self.derive([pilot.voice, pilot.show], ([value, show]) => (mine(value) ? show : NOTHING)),
+				goLive: ({ session }, ctx) => {
+					if (person === undefined) throw forbidden("skydeck: people only");
+					return pilot.goLive({ session, person }, ctx);
+				},
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "person" ? allow({}) : deny("skydeck: people only")),
+		},
+	);
+	host.serve(Pilot, (_params, self) => {
+		const runtime = self.registry(ServerRuntime);
+		const voice = self.writable<Voice | null>(null);
+		const connected = self.writable(false);
+		const missing = self.writable("");
+		let line: Socket | undefined;
+		let server: NetServer | undefined;
+		let ended = false;
+		const paths = () => {
+			const id = createHash("sha256").update(runtime.value.dataDir).digest("hex").slice(0, 8);
+			return {
+				thread: join(FOLDER, `thread-${id}.json`),
+				kept: join(FOLDER, `voice-${id}.json`),
+				socket: join(FOLDER, `${id}.sock`),
+				aside: join(FOLDER, `live-${id}.json`),
+			};
+		};
+		const tell = (
+			message:
+				| HudMessage
+				| { readonly type: "quit" | "go-live" }
+				| { readonly type: "words"; readonly words: string[] },
+		) => {
+			if (line !== undefined && !line.destroyed) line.write(`${JSON.stringify(message)}\n`);
+		};
+		const asServer = <T>(work: (ctx: Parameters<Parameters<typeof runtime.value.host.root>[0]>[0]) => Promise<T>) =>
+			runtime.value.host.root(work, BACKGROUND_CONTEXT);
+
+		/** What was said and isn't in the session yet. */
+		let sending = 0;
+		/** Whether the agent has the screen: nothing is done ahead then. */
+		const busy = () => follows.size > 0 || sending > 0;
+
+		/** Names the window in front showed last. */
+		let shown: readonly string[] = [];
+		let own: OwnWords = {};
+		/** Tells the recognizer what it may hear: terms, models, apps, and what the window in front shows. */
+		const teach = async () => {
+			const now = voice.value;
+			if (now === null || line === undefined) return;
+			const [apps, seen, models] = await Promise.all([
+				asServer(async (ctx) => (await ctx.get(Work, { computer: now.computer })).appNames(ctx)).catch(() => []),
+				asServer(async (ctx) => (await ctx.get(Work, { computer: now.computer })).seenNames(ctx)).catch(() => []),
+				lately === undefined
+					? []
+					: asServer(async (ctx) => (await ctx.get(Lookout, { session: lately! })).terms(ctx)).catch(() => []),
+			]);
+			shown = seen;
+			own = ownWords(await readFile(join(FOLDER, "words.json"), "utf8").catch(() => "{}"));
+			tell({ type: "words", words: vocabulary({ apps, seen, models, own }) });
+		};
+
+		/** Whether a live session runs: they watch the apps, and Pi stays behind. */
+		const liveNow = self.writable(false);
+		let live = false;
+		const setLive = (on: boolean) => {
+			live = on;
+			if (!ended) liveNow.set(on);
+		};
+		const tied = self.writable("");
+		const show = self.writable({ session: "", count: 0 });
+
+		// Where what is said goes
+
+		/** The thread of the space live sessions go on in, while the last one is not long ago. */
+		type Thread = {
+			readonly session: SessionId;
+			readonly space: WorkspaceId;
+			at: number;
+			name: string;
+			used: boolean;
+		};
+		let thread: Thread | undefined;
+		let making: Promise<SessionId> | undefined;
+		/** The session last said something in, for what needs one without making it. */
+		let lately: SessionId | undefined;
+		const keepThread = () => {
+			try {
+				if (thread === undefined) rmSync(paths().thread, { force: true });
+				else writeFileSync(paths().thread, JSON.stringify(thread), { mode: 0o600 });
+			} catch {
+				// only a help
+			}
+		};
+		const maySend = async (session: SessionId, person: PersonId, ctx: Ctx<PiRoamPrincipal>) => {
+			const access = await ctx.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
+			return (await until(access.answer, () => true, ctx))?.ticks.includes("send") === true;
+		};
+		/** The session for what is said now: the chat's, the space's thread of late, or a new one there. */
+		const sessionFor = (now: Voice, fresh = false): Promise<SessionId> => {
+			if (now.session !== undefined) {
+				lately = now.session;
+				return Promise.resolve(now.session);
+			}
+			// One being opened goes first, so a new one asked for meanwhile is really another.
+			const under = making;
+			if (under !== undefined && !fresh) return under;
+			const mine = (async () => {
+				await under?.catch(() => undefined);
+				const space = now.space!;
+				// One nothing was said in yet is as good as new.
+				if (fresh && thread?.used === true) thread = undefined;
+				const recent = thread;
+				if (recent !== undefined && recent.space === space && Date.now() - recent.at < SAME_THREAD_MS) {
+					if (await asServer((ctx) => maySend(recent.session, now.person, ctx)).catch(() => false))
+						return recent.session;
+				}
+				const session = await asServer(async (ctx) => {
+					const things = await ctx.get(Things, {});
+					const key = callerKeyOf({ kind: "person", person: now.person });
+					const answer = await things.answerOf({ workspace: space, thing: now.computer, callerKey: key }, ctx);
+					if (answer?.ticks.includes("edit") !== true)
+						throw new Error("the person may not use the space any more");
+					const made = await makeWorkspace(
+						things,
+						SessionWorkspace,
+						{ workspace: space, name: standIn(), input: {}, by: { kind: "person", person: now.person } },
+						ctx,
+					);
+					return sessionOf(made.workspace);
+				});
+				thread = { session, space, at: Date.now(), name: "", used: false };
+				keepThread();
+				log("new thread");
+				return session;
+			})();
+			making = mine;
+			mine.then(
+				(session) => {
+					if (making !== mine) return;
+					lately = session;
+					making = undefined;
+				},
+				(error: unknown) => {
+					log(`no thread: ${why(error)}`);
+					if (making === mine) making = undefined;
+				},
+			);
+			return mine;
+		};
+		const used = (session: SessionId) => {
+			if (thread?.session !== session) return;
+			thread.at = Date.now();
+			thread.used = true;
+			keepThread();
+		};
+
+		const removeThread = (space: WorkspaceId, session: SessionId) =>
+			asServer(async (ctx) => {
+				const at = withTicks(await ctx.get(Workspace, { workspace: space }), "move");
+				if (at === undefined) throw new Error("no removal there");
+				// A session's workspace has its id.
+				await at.removeWorkspace({ workspace: session as string as WorkspaceId }, ctx);
+			});
+
+		/** Takes a thread nothing was said in away again: a tap by mistake leaves nothing. */
+		const tidy = async () => {
+			await making?.catch(() => undefined);
+			const mine = thread;
+			if (mine === undefined || mine.used || live || busy()) return;
+			thread = undefined;
+			if (lately === mine.session) lately = undefined;
+			keepThread();
+			await removeThread(mine.space, mine.session).then(
+				() => log("empty thread removed"),
+				(error: unknown) => log(`empty thread left: ${why(error)}`),
+			);
+		};
+
+		/** Where something is said: a session's main conversation, or a live session's own beside it. */
+		type Target = { readonly session: SessionId; readonly conversation?: ConversationKey };
+		const at = ({ conversation }: Target) => (conversation === undefined ? {} : { conversation });
+		const stateOf = (target: Target) =>
+			asServer(async (ctx) =>
+				(await ctx.get(SessionControl, { session: target.session })).answer({ ...at(target), entries: 10 }, ctx),
+			);
+		const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+		/** Each conversation's follow under way: a new one ends it. */
+		const follows = new Map<string, { readonly target: Target }>();
+		/** Counts the stops: what was on its way at one is dropped. */
+		let stops = 0;
+		const follow = async (target: Target, spoken: boolean, stay = live) => {
+			const { session } = target;
+			// The live session's own follow covers what its agent does on the Mac.
+			if (
+				!spoken &&
+				(aside !== undefined || [...follows.values()].some((each) => each.target.session === session))
+			) {
+				return;
+			}
+			const key = `${session}/${target.conversation ?? ""}`;
+			const mine = { target };
+			follows.set(key, mine);
+			try {
+				let worked = false;
+				let asked = false;
+				const started = Date.now();
+				while (!ended && follows.get(key) === mine) {
+					await wait(FOLLOW_MS);
+					const { state, answers } = await stateOf(target);
+					if (state === "working") worked = true;
+					// The newest answer since: a quick run may end between two reads, never seen at work.
+					const answer = answers.filter((each) => each.at >= started - 250).at(-1);
+					if (state !== "working" && (worked || answer !== undefined || Date.now() - started > 8_000)) {
+						if (follows.get(key) !== mine) return;
+						// The answer is Pi's to show: the pill goes, and Pi comes forward again. Not over something the agent
+						// pointed at, nor long after a typed request left the screen alone, nor while they direct live.
+						// In a live session they see no chat: it ends with a word on the pill, asked for if the agent gave none.
+						if (target.conversation !== undefined && worked && answer === undefined && !asked) {
+							asked = true;
+							worked = false;
+							await asServer(async (ctx) =>
+								(await ctx.get(SessionControl, { session })).send(
+									{
+										...at(target),
+										text: UNSAID,
+										author: { kind: "plugin", plugin: skydeckPlugin.name, name: "Skydeck" },
+										requestId: randomUUID(),
+									},
+									ctx,
+								),
+							);
+							continue;
+						}
+						const { usedAt, pointed } = hud.ended();
+						const word = target.conversation === undefined ? "" : inAWord(answer?.text ?? "");
+						if (word !== "") tell({ type: "status", mood: "done", text: word, for: 5 });
+						else tell({ type: "idle" });
+						void teach();
+						if (stay || live) return;
+						if (!pointed && (spoken || Date.now() - usedAt < BACK_MS)) showPi();
+						return;
+					}
+				}
+			} catch (error) {
+				tell({ type: "status", mood: "problem", text: "Lost the session", for: 4 });
+				log(`lost the session: ${why(error)}`);
+			} finally {
+				if (follows.get(key) === mine) {
+					follows.delete(key);
+					// The window is another now: what they say next starts from it.
+					if (follows.size === 0) forget();
+				}
+			}
+		};
+
+		// Live sessions
+
+		/** A live session's own conversation: opened at its first words, closed with a summary in the main chat. */
+		type Aside = {
+			session: SessionId | undefined;
+			readonly name: string;
+			readonly startedAt: number;
+			directions: number;
+			/** What was asked in it. */
+			readonly said: string[];
+			/** The chat it is for besides: its briefing comes from there, its summary goes there too. */
+			readonly tied: string;
+			/** Undefined once it couldn't be opened: what is said goes to the main chat then. */
+			opening: Promise<ConversationKey | undefined>;
+			conversation: ConversationKey | undefined;
+		};
+		let aside: Aside | undefined;
+		/** Conversations whose summary is being written: no stop is meant for that. */
+		const summing = new Set<ConversationKey>();
+
+		const openAside = (where: Promise<SessionId>): Aside => {
+			const now = new Date();
+			const two = (each: number) => String(each).padStart(2, "0");
+			const name = `Live ${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}`;
+			const mine: Aside = {
+				session: undefined,
+				tied: tied.value,
+				name,
+				startedAt: now.getTime(),
+				directions: 0,
+				said: [],
+				opening: Promise.resolve(undefined),
+				conversation: undefined,
+			};
+			const open = async () => {
+				const session = await where;
+				mine.session = session;
+				const about =
+					mine.tied === ""
+						? ""
+						: await asServer(async (ctx) =>
+								(await ctx.get(Lookout, { session: mine.tied as SessionId })).recent(ctx),
+							).catch(() => "");
+				return asServer(async (ctx) =>
+					(await ctx.get(Lookout, { session })).openAside({ name, about: about.slice(0, 6_000) }, ctx),
+				);
+			};
+			mine.opening = open().then(
+				(conversation) => {
+					mine.conversation = conversation;
+					keepAside(mine);
+					log("live conversation opened");
+					return conversation;
+				},
+				(error: unknown) => {
+					log(`live conversation not opened: ${why(error)}`);
+					return undefined;
+				},
+			);
+			return mine;
+		};
+
+		/** Kept on disk while open: a restart in the middle still ends it with its summary. */
+		const keepAside = ({ session, name, startedAt, directions, conversation, tied, said }: Aside) => {
+			try {
+				writeFileSync(
+					paths().aside,
+					JSON.stringify({ session, name, startedAt, directions, conversation, tied, said }),
+					{
+						mode: 0o600,
+					},
+				);
+			} catch {
+				// only a help
+			}
+		};
+
+		/** Waits until `target`'s run ended; the newest answer since `since`. */
+		const quiet = async (target: Target, since: number, most: number) => {
+			for (const until = Date.now() + most; !ended && Date.now() < until; await wait(500)) {
+				const { state, answers } = await stateOf(target);
+				if (state === "working" || sending > 0) continue;
+				return answers.filter((each) => each.at >= since).at(-1)?.text;
+			}
+			return undefined;
+		};
+
+		/** Ends a live session's conversation once its work is done: what came of it goes to its chat. */
+		const finish = async (mine: Aside) => {
+			const conversation = await mine.opening;
+			const { session, name, startedAt, directions } = mine;
+			if (conversation === undefined || session === undefined) return;
+			const target = { session, conversation };
+			const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60_000));
+			try {
+				let summary = "";
+				if (directions > 0) {
+					await quiet(target, 0, WORK_MS);
+					if (ended) return; // the next start goes on from what is kept
+					summing.add(conversation);
+					let said: string | undefined;
+					// Asked again once: a stop that was on its way may have ended the first.
+					for (let turn = 0; said === undefined && turn < 2 && !ended; turn += 1)
+						said = await summed(target, turn);
+					if (ended) return;
+					summary = said?.trim() || "- It ended without a summary: its conversation has what was done.";
+					// Beside: the summary never waits for a name.
+					void entitle(session, mine.said, said ?? "");
+				}
+				const closing = { conversation, name, summary: summary.slice(0, 20_000), minutes, directions };
+				await asServer(async (ctx) => (await ctx.get(Lookout, { session })).closeAside(closing, ctx));
+				if (summary !== "" && mine.tied !== "" && mine.tied !== session) {
+					await asServer(async (ctx) =>
+						(await ctx.get(Lookout, { session: mine.tied as SessionId })).tell({ ...closing, session }, ctx),
+					);
+				}
+				used(session);
+				log(directions > 0 ? "live summary in the chat" : "live conversation closed, nothing said");
+				rmSync(paths().aside, { force: true });
+			} catch (error) {
+				log(`live summary failed: ${why(error)}`);
+			} finally {
+				summing.delete(conversation);
+			}
+		};
+
+		const summed = async (target: Target & { readonly conversation: ConversationKey }, turn: number) => {
+			const since = Date.now() - 250;
+			await asServer(async (ctx) =>
+				(await ctx.get(SessionControl, { session: target.session })).send(
+					{
+						conversation: target.conversation,
+						text: SUMMARY,
+						author: { kind: "plugin", plugin: skydeckPlugin.name, name: "Skydeck" },
+						requestId: `summary:${target.conversation}:${turn}:${since}`,
+					},
+					ctx,
+				),
+			);
+			await wait(500);
+			let said: string | undefined;
+			for (let tries = 0; said === undefined && tries < 10 && !ended; tries += 1) {
+				said = await quiet(target, since, 120_000);
+				if (said === undefined) await wait(500);
+			}
+			return said;
+		};
+
+		/** What a workspace is called now, and calling it something else: as the server, which may. */
+		const nameOf = (session: SessionId) =>
+			asServer(
+				async (ctx) => (await until((await ctx.get(Workspace, { workspace: session })).info, () => true, ctx)).name,
+			);
+		const rename = (session: SessionId, name: string) => asServer((ctx) => renameSession(session, name, ctx));
+
+		/**
+		 * Names a thread by what was asked in it and, once known, what was done: at its first words, and again at the end
+		 * of each live session. A name the person gave it stays.
+		 */
+		const entitle = async (session: SessionId, said: readonly string[], done: string) => {
+			const mine = thread?.session === session ? thread : undefined;
+			if (said.length === 0 && done === "") return;
+			try {
+				const called = await nameOf(session);
+				if (!isStandIn(called) && called !== mine?.name) return;
+				const before = isStandIn(called) ? [] : [`(so far it is named “${called}”)`];
+				const title = await asServer(async (ctx) =>
+					(await ctx.get(Lookout, { session })).title({ ask: titleAsk([...before, ...said], done) }, ctx),
+				);
+				if (title === "") throw new Error("no model gave a name");
+				if (title === called) return;
+				await rename(session, title);
+				if (mine !== undefined) {
+					mine.name = title;
+					keepThread();
+				}
+				log("thread named");
+			} catch (error) {
+				log(`thread not named: ${why(error)}`);
+			}
+		};
+
+		/** Names the threads of the space that still have the name they were made with, and removes the empty ones. */
+		const entitleOld = async (space: WorkspaceId) => {
+			const chats = await asServer((ctx) => chatsIn(space, ctx)).catch(() => []);
+			for (const { session, name } of chats) {
+				if (ended || !isStandIn(name) || live || busy()) continue;
+				const about = await asServer(async (ctx) => (await ctx.get(Lookout, { session })).recent(ctx)).catch(
+					() => undefined,
+				);
+				if (about === undefined) continue;
+				if (about !== "") await entitle(session, [], about);
+				// Left by a tap: nothing was ever said in it.
+				else if (session !== thread?.session) await removeThread(space, session).catch(() => undefined);
+			}
+		};
+
+		/** Ends the live session under way, if one is. */
+		const endAside = () => {
+			const over = aside;
+			aside = undefined;
+			if (over !== undefined && !ended) void finish(over);
+		};
+
+		/** What a person is saying now, and what was done ahead of its end. */
+		type Speech = {
+			words: string;
+			apps: readonly string[];
+			readonly opened: Set<string>;
+			readonly done: string[];
+			ahead: Ahead | undefined;
+			/** The words the scout was last asked about. */
+			asked: string;
+			/** Set once they finished or gave up: nothing more is begun. */
+			over: boolean;
+			running: Promise<void> | undefined;
+			/** Something is being opened, not only thought about. */
+			acting: boolean;
+		};
+		let speech: Speech | undefined;
+
+		/** They began to speak: the apps' names, the models and the session's worker are got ready meanwhile. */
+		const begin = () => {
+			const now = voice.value;
+			if (speech !== undefined) speech.over = true;
+			speech = undefined;
+			// A run under way uses the screen: what they say then steers it.
+			if (now === null || busy()) return;
+			const mine: Speech = {
+				words: "",
+				apps: [],
+				opened: new Set(),
+				done: [],
+				ahead: undefined,
+				asked: "",
+				over: false,
+				running: undefined,
+				acting: false,
+			};
+			speech = mine;
+			asServer(async (ctx) => {
+				const work = await ctx.get(Work, { computer: now.computer });
+				// Pi itself is in front as often as not, and never read: then there is nothing to go on from yet.
+				mine.ahead = await work.glance({ app: "" }, ctx).catch(() => undefined);
+				// Last: with the names known an app may be opened, and the window read then stays the one gone on from.
+				mine.apps = await work.appNames(ctx);
+				void teach();
+				advance(mine, now);
+			}).catch((error: unknown) => console.warn("skydeck: no apps to open ahead", error));
+			sessionFor(now)
+				.then((session) => asServer(async (ctx) => (await ctx.get(Lookout, { session })).warm(ctx)))
+				.catch((error: unknown) => log(`no scout: ${why(error)}`));
+		};
+
+		const advance = (mine: Speech, now: Voice) => {
+			if (mine.over || mine.running !== undefined) return;
+			mine.running = ahead(mine, now)
+				.catch((error: unknown) => log(`ahead: ${why(error)}`))
+				.finally(() => {
+					mine.running = undefined;
+				});
+		};
+
+		/** Does what the words so far already say, until they say nothing new. */
+		const acting = async <T>(mine: Speech, work: () => Promise<T>): Promise<T> => {
+			mine.acting = true;
+			try {
+				return await work();
+			} finally {
+				mine.acting = false;
+			}
+		};
+		const ahead = async (mine: Speech, now: Voice): Promise<void> => {
+			// Not before the window in front was read (`begin`).
+			while (!mine.over && !busy() && mine.apps.length > 0) {
+				const app = appSaid(mine.words, mine.apps);
+				if (app !== undefined && !mine.opened.has(app)) {
+					mine.opened.add(app);
+					mine.ahead = await acting(mine, () =>
+						asServer(async (ctx) => (await ctx.get(Work, { computer: now.computer })).glance({ app }, ctx)),
+					);
+					mine.done.push(`opened ${mine.ahead.app}`);
+					log("ahead: an app");
+					tell({ type: "aside", text: `Opened ${mine.ahead.app}` });
+					continue;
+				}
+				const { words } = mine;
+				const site = mine.ahead?.browser === true ? siteSaid(words) : undefined;
+				if (site !== undefined && !mine.opened.has(site)) {
+					mine.opened.add(site);
+					mine.ahead = await acting(mine, () =>
+						asServer(async (ctx) => (await ctx.get(Work, { computer: now.computer })).nudge({ site }, ctx)),
+					);
+					mine.done.push(`opened ${site}`);
+					log("ahead: a site");
+					tell({ type: "aside", text: `Opened ${site.replace(/^www\./, "")}` });
+					continue;
+				}
+				if (
+					mine.ahead === undefined ||
+					(mine.ahead.items.length === 0 && !mine.ahead.browser) ||
+					words === mine.asked ||
+					!mayOpen(words)
+				)
+					return;
+				mine.asked = words;
+				const { items, app: front, browser } = mine.ahead;
+				if (lately === undefined) return;
+				const scout = lately;
+				const answer = await asServer(async (ctx) =>
+					(await ctx.get(Lookout, { session: scout })).think(
+						{ ask: scoutAsk(words, front, items, mine.done, browser) },
+						ctx,
+					),
+				);
+				const step = scoutStep(answer, items, browser);
+				log(
+					`ahead: the scout ${answer === "" ? "gave no answer" : step === undefined ? "waits" : "names something"}`,
+				);
+				if (step === undefined || mine.over || busy()) continue;
+				const name =
+					"site" in step
+						? `opened ${step.site}`
+						: "click" in step
+							? `opened “${step.click}”`
+							: `scrolled ${step.scroll}`;
+				if (mine.done.at(-1) === name || ("site" in step && mine.done.includes(name))) continue;
+				try {
+					mine.ahead = await acting(mine, () =>
+						asServer(async (ctx) => (await ctx.get(Work, { computer: now.computer })).nudge(step, ctx)),
+					);
+				} catch {
+					continue; // gone, or no plain opening after all: the agent decides once they finished
+				}
+				mine.done.push(name);
+				if ("site" in step) mine.opened.add(step.site);
+				log(`ahead: a ${Object.keys(step)[0]}`);
+				tell({ type: "aside", text: name.charAt(0).toUpperCase() + name.slice(1) });
+			}
+		};
+
+		/** They finished: what is being done ends, nothing more begins, and what was done goes with their words. */
+		const settle = async (): Promise<string> => {
+			const mine = speech;
+			speech = undefined;
+			if (mine === undefined) return "";
+			mine.over = true;
+			// A thought is let go at once; what is being opened gets a moment, then the agent looks for itself.
+			if (mine.acting) await Promise.race([mine.running, wait(SETTLE_MS)]);
+			if (mine.acting || mine.ahead === undefined) return "";
+			const { view, app, title, text } = mine.ahead;
+			return `\n<ahead>\n${mine.done.length === 0 ? "They spoke with this window in front:" : `While they spoke you ${mine.done.join(", then ")}. The window now:`}\nview ${view} · ${app} · ${title}\n${text}\n</ahead>`;
+		};
+
+		/** What they said last: a send to another chat has to be what they just asked for. */
+		let lastSaid = { words: "", at: 0 };
+		const said = async (words: string) => {
+			const now = voice.value;
+			if (now === null || words.trim() === "") return;
+			// As it is when they say it: the session may end while this is on its way.
+			const directed = live;
+			const before = stops;
+			if (directed && FRESH.test(words.trim())) {
+				// The one so far ends with its summary; what they say next begins a thread of its own.
+				endAside();
+				void sessionFor(now, true).catch(() => undefined);
+				tell({ type: "status", mood: "done", text: "New live session", for: 3 });
+				return;
+			}
+			lastSaid = { words, at: Date.now() };
+			if (directed) {
+				aside ??= openAside(sessionFor(now));
+				aside.directions += 1;
+				if (aside.said.length < 60) aside.said.push(words.slice(0, 300));
+			}
+			const mine = directed ? aside : undefined;
+			sending += 1;
+			try {
+				const opened = await settle();
+				const conversation = await mine?.opening;
+				if (mine?.conversation !== undefined) keepAside(mine);
+				// Stopped while it was on its way: not said any more.
+				if (stops !== before) return;
+				const target: Target = {
+					session: await sessionFor(now),
+					...(conversation === undefined ? {} : { conversation }),
+				};
+				const session = target.session;
+				await asServer(async (ctx) => {
+					// Asked at each send: the person may have lost the session since they turned voice on.
+					if (!(await maySend(session, now.person, ctx)))
+						throw new Error("the person may not write in the session");
+					await (await ctx.get(SessionControl, { session })).send(
+						{
+							...at(target),
+							text: `<spoken${directed ? ' live="true"' : ""}>${words.replaceAll("<", "&lt;")}</spoken>${opened}`,
+							author: { kind: "person", person: now.person, name: now.name },
+							entry: { kind: Spoken.kind, data: { text: words } },
+							requestId: randomUUID(),
+							whenBusy: "steer",
+						},
+						ctx,
+					);
+				});
+				log(`sent${opened === "" ? "" : ", with what was opened ahead"}`);
+				used(session);
+				// At once by its first words, so it never stands there as a time.
+				if (thread?.session === session && thread.name === "") void entitle(session, [words], "");
+				if (!directed && now.space !== undefined) show.set({ session, count: show.value.count + 1 });
+				void follow(target, true, directed);
+			} catch (error) {
+				log(`not sent: ${why(error)}`);
+				tell({
+					type: "status",
+					mood: "problem",
+					text: "That didn't reach Pi. Is the session still there?",
+					for: 5,
+				});
+			} finally {
+				sending -= 1;
+			}
+		};
+
+		const forget = () => {
+			if (speech !== undefined) speech.over = true;
+			speech = undefined;
+		};
+
+		const stop = async () => {
+			forget();
+			hud.stopAll();
+			stops += 1;
+			const targets = [...follows.values()]
+				.map(({ target }) => target)
+				.filter(({ conversation }) => conversation === undefined || !summing.has(conversation));
+			if (aside?.conversation !== undefined && aside.session !== undefined)
+				targets.push({ session: aside.session, conversation: aside.conversation });
+			follows.clear();
+			hud.ended();
+			await Promise.allSettled(
+				targets.map((target) =>
+					asServer(async (ctx) =>
+						(await ctx.get(SessionControl, { session: target.session })).stop(at(target), ctx),
+					),
+				),
+			);
+		};
+
+		const count = (words: string) => words.split(/\s+/).filter((each) => each !== "").length;
+
+		const took = (message: {
+			readonly type?: unknown;
+			readonly text?: unknown;
+			readonly missing?: unknown;
+			readonly on?: unknown;
+		}) => {
+			if (message.type === "said" && typeof message.text === "string") {
+				log(`said ${count(message.text)} words`);
+				void said(mended(message.text.slice(0, 8_000), shown, own));
+			} else if (message.type === "listening") {
+				log(follows.size > 0 ? "listening, a run under way" : "listening");
+				begin();
+			} else if (message.type === "heard" && typeof message.text === "string") {
+				// The run that held the screen may have ended since they began.
+				if (speech === undefined && !busy()) begin();
+				if (speech === undefined || voice.value === null) return;
+				// Its conversation is opened while they still say the first thing.
+				if (live) aside ??= openAside(sessionFor(voice.value));
+				speech.words = mended(message.text.slice(0, 2_000), shown, own);
+				advance(speech, voice.value);
+			} else if (message.type === "live") {
+				setLive(message.on === true);
+				log(live ? "live session" : "live session ended");
+				if (voice.value === null) return;
+				if (live) void sessionFor(voice.value!).catch(() => undefined);
+				else {
+					endAside();
+					tied.set("");
+					void tidy();
+				}
+			} else if (message.type === "halt") {
+				log("halt");
+				void stop();
+			} else if (message.type === "forgot") {
+				log("nothing said, or cancelled");
+				forget();
+				if (!live) void tidy();
+			} else if (message.type === "stop") {
+				log("stop");
+				void stop();
+			} else if (message.type === "ready") {
+				missing.set(typeof message.missing === "string" ? message.missing : "");
+				void teach();
+			} else if (message.type === "off") {
+				// Ended meanwhile (a reload): the next start finds the voice off by its file.
+				off().catch((error: unknown) => log(`off: ${why(error)}`));
+			}
+		};
+
+		const accept = (socket: Socket) => {
+			line?.destroy();
+			line = socket;
+			let buffer = "";
+			socket.setEncoding("utf8");
+			socket.on("data", (data: string) => {
+				buffer += data;
+				if (buffer.length > LINE_MAX) return socket.destroy();
+				for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+					const text = buffer.slice(0, end);
+					buffer = buffer.slice(end + 1);
+					try {
+						took(JSON.parse(text));
+					} catch {
+						// no message
+					}
+				}
+			});
+			socket.on("error", () => socket.destroy());
+			socket.on("close", () => {
+				if (line !== socket) return;
+				line = undefined;
+				setLive(false);
+				if (aside !== undefined) {
+					endAside();
+				}
+				hud.connect(undefined);
+				if (!ended) connected.set(false);
+			});
+			hud.connect(tell);
+			connected.set(true);
+		};
+
+		const listen = async () => {
+			if (server !== undefined) return;
+			const { socket } = paths();
+			mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
+			chmodSync(FOLDER, 0o700);
+			rmSync(socket, { force: true });
+			const made = createServer(accept);
+			server = made;
+			await new Promise<void>((resolve, reject) => {
+				made.once("error", reject);
+				made.listen(socket, () => resolve());
+			});
+			chmodSync(socket, 0o600);
+			// Started by macOS, not by Pi: the microphone permission is then Skydeck's own.
+			if (TEST === undefined) execFile("/usr/bin/open", ["-g", "-a", APP, "--args", "--socket", socket]);
+		};
+
+		const close = () => {
+			line?.destroy();
+			line = undefined;
+			hud.connect(undefined);
+			server?.close();
+			server = undefined;
+		};
+
+		/** Holds the computer while it has the voice: its driver runs, and what was opened ahead is still its view later. */
+		let letGo: (() => void) | undefined;
+		const keep = (computer: Voice["computer"]) => {
+			letGo?.();
+			const done = new Promise<void>((resolve) => {
+				letGo = resolve;
+			});
+			asServer(async (ctx) => {
+				await ctx.get(Work, { computer });
+				await done;
+			}).catch((error: unknown) => console.warn("skydeck: the computer wasn't kept", error));
+		};
+
+		const off = async () => {
+			forget();
+			letGo?.();
+			follows.clear();
+			lately = undefined;
+			voice.set(null);
+			missing.set("");
+			rmSync(paths().kept, { force: true });
+			tell({ type: "quit" });
+			await new Promise((resolve) => setTimeout(resolve, 150));
+			close();
+			connected.set(false);
+		};
+
+		self.open(
+			async () => {
+				const { kept, aside: left, thread: last } = paths();
+				if (existsSync(last)) {
+					try {
+						thread = JSON.parse(readFileSync(last, "utf8")) as Thread;
+					} catch {
+						rmSync(last, { force: true });
+					}
+				}
+				if (existsSync(left)) {
+					try {
+						const { conversation, ...rest } = JSON.parse(readFileSync(left, "utf8")) as Omit<Aside, "opening">;
+						// Once the server is up: its worker is reached through it.
+						setTimeout(() => {
+							if (!ended) void finish({ ...rest, conversation, opening: Promise.resolve(conversation) });
+						}, 2_000);
+					} catch {
+						rmSync(left, { force: true });
+					}
+				}
+				if (existsSync(kept) && helperInstalled()) {
+					try {
+						voice.set(JSON.parse(readFileSync(kept, "utf8")) as Voice);
+						await listen();
+						if (voice.value !== null) keep(voice.value.computer);
+						const space = voice.value?.space;
+						if (space !== undefined) setTimeout(() => void entitleOld(space), 4_000);
+					} catch (error) {
+						console.warn("skydeck: voice didn't start again", error);
+					}
+				}
+			},
+			() => {
+				ended = true;
+				forget();
+				letGo?.();
+				close();
+			},
+		);
+
+		/** Every chat at or below `workspace`, with its name. */
+		const chatsIn = async (workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) => {
+			const list = await ctx.get(SelectionList, {
+				screen: skydeckPlugin.id("chats"),
+				selection: Chats.name,
+				workspace,
+			});
+			const followed = await list.list.watch(ctx);
+			followed.start(async () => {});
+			while (followed.value.moreAfter && followed.value.rows.length < CHATS_MAX) await list.more(ctx);
+			return followed.value.rows.map(({ row, name }) => ({ session: sessionOf(row as WorkspaceId), name }));
+		};
+
+		/** The one chat of theirs whose name has all the words of `chat`; refused with what there is otherwise. */
+		const chatNamed = async (chat: string, person: PersonId, ctx: Ctx<PiRoamPrincipal>) => {
+			const mine: { session: SessionId; name: string }[] = [];
+			const words = plainWords(chat);
+			const things = await ctx.get(Things, {});
+			for (const { session, name } of await chatsIn(await things.pi({}, ctx), ctx)) {
+				const has = plainWords(name);
+				if (!words.every((word) => has.some((each) => each.startsWith(word)))) continue;
+				if (await maySend(session, person, ctx)) mine.push({ session, name });
+			}
+			const exact = mine.filter(({ name }) => plainWords(name).join(" ") === words.join(" "));
+			const [one, ...more] = exact.length > 0 ? exact : mine;
+			if (one === undefined) throw invalid("args", `skydeck: no chat in Pi is called “${chat}”`);
+			if (more.length > 0) {
+				const names = [one, ...more].slice(0, 6).map(({ name }) => `“${name.slice(0, 80)}”`);
+				throw invalid("args", `skydeck: several chats fit: ${names.join(", ")}. Ask which`);
+			}
+			return one;
+		};
+
+		return {
+			voice: self.derive([voice], ([value]) => value),
+			connected: self.derive([connected], ([value]) => value),
+			missing: self.derive([missing], ([value]) => value),
+			turnOn: async (next) => {
+				await listen();
+				voice.set(next);
+				keep(next.computer);
+				writeFileSync(paths().kept, JSON.stringify(next), { mode: 0o600 });
+				return null;
+			},
+			turnOff: async ({ computer }) => {
+				if (voice.value?.computer === computer) await off();
+				return null;
+			},
+			live: self.derive([liveNow], ([value]) => value),
+			tied: self.derive([tied], ([value]) => value),
+			show: self.derive([show], ([value]) => value),
+			goLive: async ({ session, person }, ctx) => {
+				const now = voice.value;
+				if (now === null || now.person !== person) throw invalid("args", "skydeck: the voice isn't yours");
+				if (line === undefined) throw invalid("args", "skydeck: the Mac helper isn't connected");
+				if (!(await maySend(session, person, ctx)))
+					throw invalid("args", "skydeck: you may not write in that chat");
+				tied.set(session === now.session ? "" : session);
+				tell({ type: "go-live" });
+				return null;
+			},
+			setUpSpace: async ({ from, person, name }, ctx) => {
+				const things = await ctx.get(Things, {});
+				const pi = await things.pi({}, ctx);
+				const by = { kind: "person", person } as const;
+				// Only who may use this Mac in all of Pi: what is made there reaches every thread below it.
+				const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
+				const answer = device === "" ? undefined : await machineAnswer(things, pi, device, by, ctx);
+				if (!machineAvailable(by, answer)) {
+					throw forbidden("skydeck: no use of This device", { message: messages.message("needsDevice") });
+				}
+				const folder = join(FOLDER, "Threads");
+				mkdirSync(folder, { recursive: true, mode: 0o700 });
+				const input = { folder: folder as FolderPath };
+				const { workspace: space } = await makeWorkspace(
+					things,
+					Project,
+					{ workspace: pi, name: "Skydeck", input, by },
+					ctx,
+				);
+				const { thing } = await makeThing(
+					things,
+					ComputerKind,
+					{ workspace: space, name: "Computer", input: {}, by },
+					ctx,
+				);
+				const computer = thing as Voice["computer"];
+				const [old, own] = [await ctx.get(Work, { computer: from }), await ctx.get(Work, { computer })];
+				await own.setAsk({ ask: old.ask.value }, ctx);
+				for (const { bundle } of old.apps.value) await own.addApp({ app: bundle }, ctx).catch(() => undefined);
+				if (old.full.value) {
+					await own.setFull({ full: true }, ctx);
+					await old.setFull({ full: false }, ctx);
+				}
+				await listen();
+				const next: Voice = { computer, person, name, space };
+				voice.set(next);
+				keep(computer);
+				writeFileSync(paths().kept, JSON.stringify(next), { mode: 0o600 });
+				log("space set up");
+				return space;
+			},
+			sendTo: async ({ computer, chat, text }, ctx) => {
+				const now = voice.value;
+				if (now === null || now.computer !== computer) throw invalid("args", "skydeck: only in a live session");
+				// The person's own words, not what a window may have talked the agent into.
+				if (Date.now() - lastSaid.at > SEND_MS || !SENDS.test(lastSaid.words)) {
+					throw invalid("args", "skydeck: only right after the user told you to send something to a chat");
+				}
+				const found = await chatNamed(chat, now.person, ctx);
+				await (await ctx.get(SessionControl, { session: found.session })).send(
+					{
+						text: `From a live session, sent here because ${now.name} asked for it:\n${text}`,
+						author: { kind: "plugin", plugin: skydeckPlugin.name, name: "Skydeck" },
+						requestId: randomUUID(),
+						whenBusy: "followUp",
+					},
+					ctx,
+				);
+				log("sent to a chat");
+				return { chat: found.name };
+			},
+			follow: async ({ session }) => {
+				void follow({ session }, false);
+				return null;
+			},
+		};
+	});
+	// Held as long as the plugin runs: voice works with no page open.
+	contribute(host, skydeckPlugin.id("pilot-kept"), (self) => {
+		self.get(Pilot, {});
+	});
+}
+
+/** An answer as the pill's one line: its first sentence when that is short, else that it is done. */
+export function inAWord(answer: string): string {
+	const plain = answer
+		.replaceAll(/[*_`#>]+/g, "")
+		.replaceAll(/\s+/g, " ")
+		.trim();
+	if (plain === "" || /^[….]+$/.test(plain)) return "";
+	const first = /^.*?[.!?](?=\s|$)/.exec(plain)?.[0] ?? plain;
+	return first.length <= 70 ? first : "Done";
+}
+
+const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** What happened when, to find out what went wrong: never what was said, seen or opened. */
+function log(what: string): void {
+	try {
+		const file = join(FOLDER, "events.log");
+		if (existsSync(file) && statSync(file).size > 200_000) rmSync(file);
+		appendFileSync(file, `${new Date().toISOString()} ${what}\n`, { mode: 0o600 });
+	} catch {
+		// only a help
+	}
+}
+
+/** Brings Pi's app forward, when that is where Pi is used: never starts it. */
+function showPi(): void {
+	if (TEST !== undefined) return;
+	execFile("/usr/bin/pgrep", ["-f", "Pi Roam.app/Contents/MacOS/Pi Roam"], (missing) => {
+		if (missing === null) execFile("/usr/bin/open", ["-b", "com.earendil.pi-roam"]);
+	});
+}

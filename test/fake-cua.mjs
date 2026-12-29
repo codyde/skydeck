@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+// Cua Driver's MCP server as `driver.ts` starts it, with one app, Notes: for tests on a whole Pi, which never touch the Mac.
+import { createInterface } from "node:readline";
+
+const ANSWERS = {
+	list_apps: { apps: [{ bundle_id: "com.apple.Notes", name: "Notes", pid: 7, running: true, active: false }] },
+	list_windows: { windows: [{ window_id: 70, layer: 0, is_on_screen: true, title: "My note", z_index: 1 }] },
+	get_window_state: {
+		snapshot_id: "s00000001",
+		window_title: "My note",
+		window_bounds: { x: 0, y: 0, width: 100, height: 100 },
+		elements: [{ element_index: 1, element_token: "s00000001:1", role: "AXButton", label: "Groceries" }],
+		tree_markdown: "- [1] AXButton (Groceries)",
+	},
+};
+createInterface({ input: process.stdin }).on("line", (line) => {
+	const { id, params } = JSON.parse(line);
+	if (id === undefined) return;
+	const result = { structuredContent: ANSWERS[params?.name] ?? {}, content: [] };
+	process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`);
+});

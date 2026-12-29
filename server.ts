@@ -1,0 +1,111 @@
+// The computer kind on the server. Making one hands this Mac to a session, so only who may use This device makes one.
+// What each caller gets of the computer's work is the kind's ticks'; the work's own rules are `desk.ts`'s.
+import {
+	type Context,
+	callerKeyOf,
+	defineFacet,
+	type FacetHost,
+	type FacetSelf,
+	forbidden,
+	type PiRoamPrincipal,
+	sessionOf,
+	until,
+} from "@earendil-works/pi-roam/v1";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import {
+	callerOf,
+	OneThing,
+	SessionAccess,
+	serveRequestTypes,
+	Things,
+	thingServer,
+} from "@earendil-works/pi-roam/v1/server";
+import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
+import { AllowApp, AllowSteps, ComputerKind } from "./contract.ts";
+import { cuaDriver, type Driver } from "./driver.ts";
+import { Full, Settings, serveWork, Work } from "./live.ts";
+import { messages } from "./messages.ts";
+import { helperInstalled, Pilot, servePilot } from "./pilot.ts";
+
+export default defineFacet((host, self) => serveComputers(host, self, cuaDriver));
+
+/** The server side, its computers using `makeDriver`'s driver (a test's own). */
+export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf, makeDriver: () => Driver): void {
+	serveRequestTypes(self, [AllowApp, AllowSteps]);
+	servePilot(host);
+	serveWork(host, makeDriver);
+	thingServer(host, ComputerKind, {
+		values: [Settings, Full],
+		implement: ({ thing, workspace, caller, self }) => {
+			const work = self.get(Work, { computer: thing });
+			const pilot = self.get(Pilot, {});
+			// A session's id is its workspace's: no answer, no session, so a space whose live sessions get threads.
+			const access = self.get(SessionAccess, { session: sessionOf(workspace), callerKey: callerKeyOf(caller) });
+			/** The Mac shows when the run that uses it ends. */
+			const followed = async (ctx: Context) => {
+				if (caller.kind === "agent") await pilot.follow({ session: caller.session }, ctx);
+			};
+			return {
+				paused: () => work.paused,
+				ask: () => work.ask,
+				apps: () => work.apps,
+				full: () => work.full,
+				shot: () => work.shot,
+				activity: () => work.activity,
+				voice: () => self.derive([pilot.voice], ([value]) => value?.computer === thing),
+				voiceNote: () =>
+					self.derive([pilot.voice, pilot.connected, pilot.missing], ([value, connected, missing]) =>
+						value?.computer !== thing ? "" : connected ? missing : "starting",
+					),
+				place: () =>
+					self.derive([access.answer], ([answer]) => (answer === null ? ("space" as const) : ("chat" as const))),
+				setUpSpace: async (_args, ctx) => {
+					const who = ctx.principal;
+					if (who?.kind !== "person") throw forbidden("skydeck: a person sets the space up, from their own page");
+					return pilot.setUpSpace({ from: thing, person: who.person, name: who.name }, ctx);
+				},
+				sendTo: (args, ctx) => pilot.sendTo({ ...args, computer: thing }, ctx),
+				setVoice: async ({ voice }, ctx) => {
+					if (!voice) return pilot.turnOff({ computer: thing }, ctx);
+					const who = ctx.principal;
+					if (who?.kind !== "person") throw forbidden("skydeck: a person turns voice on, from their own page");
+					if (!helperInstalled()) throw forbidden("skydeck: no helper", { message: messages.message("noHelper") });
+					const answer = await until(access.answer, () => true, ctx);
+					if (answer !== null && !answer.ticks.includes("send")) {
+						throw forbidden("skydeck: may not write here", { message: messages.message("voiceNeedsSession") });
+					}
+					const where = answer === null ? { space: workspace } : { session: sessionOf(workspace) };
+					return pilot.turnOn({ computer: thing, person: who.person, name: who.name, ...where }, ctx);
+				},
+				see: async (args, ctx) => {
+					await followed(ctx);
+					return work.see(args, ctx);
+				},
+				plan: (args, ctx) => work.plan(args, ctx),
+				findApp: (args, ctx) => work.findApp(args, ctx),
+				approve: (args, ctx) => work.approve(args, ctx),
+				grantApp: (args, ctx) => work.grantApp(args, ctx),
+				run: async (args, ctx) => {
+					await followed(ctx);
+					return work.run(args, ctx);
+				},
+				setPaused: (args, ctx) => work.setPaused(args, ctx),
+				setFull: (args, ctx) => work.setFull(args, ctx),
+				setAsk: (args, ctx) => work.setAsk(args, ctx),
+				addApp: (args, ctx) => work.addApp(args, ctx),
+				removeApp: (args, ctx) => work.removeApp(args, ctx),
+			};
+		},
+		making: async ({ workspace, by }, ctx) => {
+			const caller = callerOf(by);
+			if (caller.kind === "server") return;
+			const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
+			const answer =
+				device === "" ? undefined : await machineAnswer(await ctx.get(Things, {}), workspace, device, caller, ctx);
+			if (machineAvailable(caller, answer)) return;
+			throw forbidden("skydeck: a computer operates this Mac, and the maker may not use This device here", {
+				message: messages.message("needsDevice"),
+			});
+		},
+	});
+}

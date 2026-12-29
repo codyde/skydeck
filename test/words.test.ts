@@ -1,0 +1,60 @@
+// What the recognizer is told to expect, and an answer cut to the pill's one line.
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { inAWord } from "../pilot.ts";
+import { isStandIn, standIn, titleOf } from "../titles.ts";
+import { mended, ownWords, vocabulary } from "../words.ts";
+
+it("knows terms, models as they are said, and what is on the screen, a hundred at most", () => {
+	const words = vocabulary({
+		apps: ["Lighthouse", "Google Chrome", ...Array.from({ length: 200 }, (_, index) => `App ${index}`)],
+		seen: ["Harbor tooling in lighthouse", "Settings", "lightrail-bot"],
+		models: ["Claude Opus 5.6 (latest)", "GPT-6.3-Astra", "gpt-4o-2024-08-06"],
+	});
+	for (const word of [
+		"passkey",
+		"Opus 5.6",
+		"GPT 6.3 Astra",
+		"Harbor tooling in lighthouse",
+		"lightrail-bot",
+		"Lighthouse",
+	]) {
+		assert.ok(words.includes(word), word);
+	}
+	assert.equal(words.length, 100);
+});
+
+it("mends what is heard wrong every time, and names on the screen heard in pieces", () => {
+	const seen = ["lightrail-bot", "Harbor tooling in lighthouse", "Fleet"];
+	assert.equal(mended("Continue with Paske", seen), "Continue with passkey");
+	assert.equal(mended("use the pass key", seen), "use the passkey");
+	assert.equal(mended("Change it to Op. 5.6", seen), "Change it to Opus 5.6");
+	assert.equal(mended("Open light rail bot now", seen), "Open lightrail-bot now");
+	assert.equal(mended("open the fleet page", seen), "open the fleet page");
+});
+
+it("ends with a word: a short answer whole, a long one as done, a scrap as nothing", () => {
+	assert.equal(inAWord("Waiting for your Touch ID."), "Waiting for your Touch ID.");
+	assert.equal(inAWord("**Two match.** The first is the one from Monday, which you may want."), "Two match.");
+	assert.equal(inAWord(`It says ${"a lot ".repeat(30)}`), "Done");
+	assert.equal(inAWord("…"), "");
+});
+
+it("takes a name as a model gives it, and knows the ones threads are made with", () => {
+	assert.equal(titleOf('"Server deploy logs."\n\nBecause'), "Server deploy logs");
+	assert.equal(titleOf("**Title: Gmail: latest purchase**"), "Gmail: latest purchase");
+	assert.equal(titleOf("Untitled"), "");
+	assert.ok(titleOf("a ".repeat(100)).length <= 60);
+	assert.ok(isStandIn(standIn()), standIn());
+	assert.ok(!isStandIn("Live music for Friday"));
+});
+
+it("puts the person's own words right, whatever their file holds", () => {
+	const own = ownWords(
+		'{"Lighthouse": ["light house", "lite house"], "C++ notes": ["see plus plus notes"], "Bad": 3}',
+	);
+	assert.equal(mended("open Light  house, then see plus plus notes", [], own), "open Lighthouse, then C++ notes");
+	assert.equal(mended("two light houses", [], own), "two light houses", "whole words only");
+	assert.ok(vocabulary({ apps: [], seen: [], models: [], own }).includes("Lighthouse"));
+	for (const text of ["", "[]", "null", "nope"]) assert.deepEqual(ownWords(text), {});
+});

@@ -1,0 +1,255 @@
+// The rules a desk keeps whatever it is asked: allowed apps only, the current view only, nothing while stopped, no
+// password fields, and risky steps only with a yes to exactly those steps, used once.
+import assert from "node:assert/strict";
+import { beforeEach, it } from "node:test";
+import type { App, Ask, Step } from "../contract.ts";
+import { Desk } from "../desk.ts";
+import { hud } from "../hud.ts";
+import { type FakeDriver, fakeDriver } from "./fake-driver.ts";
+
+const NOTES = { bundle: "com.apple.Notes", name: "Notes" };
+const SAVE: Step = { do: "click", on: 1 };
+const SEND: Step = { do: "click", on: 2 };
+
+let driver: FakeDriver;
+let settings: { paused: boolean; ask: Ask; apps: App[]; full: boolean };
+let desk: Desk;
+beforeEach(() => {
+	driver = fakeDriver();
+	settings = { paused: false, ask: "risky", apps: [NOTES], full: false };
+	desk = new Desk({ driver, session: "t", settings: () => settings, show: () => undefined, log: () => undefined });
+});
+
+it("looks, takes safe steps and looks again", async () => {
+	const { view } = await desk.see({ app: "notes" });
+	const { report, look } = await desk.run({ view, steps: [SAVE, { do: "type", on: 3, text: "hi" }] });
+	assert.match(report, /1\. click “Save”: sent\n2\. type "hi"/);
+	assert.equal(driver.sent.length, 2);
+	assert.notEqual(look?.view, view);
+});
+
+it("sees and operates allowed apps only", async () => {
+	await assert.rejects(desk.see({ app: "Mail" }), /isn't allowed here/);
+	const { view } = await desk.see({ app: "Notes" });
+	settings.apps = [];
+	await assert.rejects(desk.run({ view, steps: [SAVE] }), /isn't allowed here/);
+	settings.apps = [{ bundle: "com.1password.1password", name: "1Password" }];
+	await assert.rejects(desk.see({ app: "1Password" }), /isn't allowed here/);
+	await assert.rejects(desk.find("1Password"), /never operated/);
+	assert.deepEqual(driver.sent, []);
+});
+
+it("takes risky steps only with a yes to exactly those, once", async () => {
+	const { view } = await desk.see({ app: "Notes" });
+	await assert.rejects(desk.run({ view, steps: [SEND] }), /must approve/);
+	desk.approve((await desk.plan({ view, steps: [SAVE] })).key);
+	await assert.rejects(desk.run({ view, steps: [SEND] }), /must approve/);
+	desk.approve((await desk.plan({ view, steps: [SEND] })).key);
+	const { look } = await desk.run({ view, steps: [SEND] });
+	assert.equal(driver.sent.length, 1);
+	await assert.rejects(desk.run({ view, steps: [SEND] }), /no longer the current/);
+	await assert.rejects(desk.run({ view: look!.view, steps: [SEND] }), /must approve/);
+	assert.equal(driver.sent.length, 1);
+});
+
+it("stops between steps, and does nothing while stopped", async () => {
+	const { view } = await desk.see({ app: "Notes" });
+	driver.onSend = () => {
+		settings.paused = true;
+	};
+	const { report, look } = await desk.run({ view, steps: [SAVE, SAVE, SAVE] });
+	assert.equal(driver.sent.length, 1);
+	assert.match(report, /2\. not done: a person pressed Stop/);
+	assert.equal(look, null);
+	await assert.rejects(desk.see({ app: "Notes" }), /stopped this computer/);
+});
+
+it("never fills a password field, by number, by place or by focus", async () => {
+	const { view } = await desk.see({ app: "Notes" });
+	settings.ask = "never";
+	for (const at of [{ on: 4 }, { x: 410, y: 5 }, {}]) {
+		await assert.rejects(desk.run({ view, steps: [SAVE, { do: "type", text: "x", ...at }] }), /password field/);
+	}
+	assert.deepEqual(driver.sent, [], "a refused batch takes no step");
+});
+
+it("never shows a window of Pi, where approvals are given", async () => {
+	driver.title = "Approve steps - Pi Roam";
+	await assert.rejects(desk.see({ app: "Notes" }), /shows Pi/);
+});
+
+it("stops a batch at the first step that fails", async () => {
+	const { view } = await desk.see({ app: "Notes" });
+	driver.onSend = () => {
+		throw new Error("no such element");
+	};
+	const { report } = await desk.run({ view, steps: [SAVE, SAVE] });
+	assert.equal(driver.sent.length, 1);
+	assert.match(report, /FAILED, the steps after it were not taken/);
+});
+
+it("with full control uses any app and asks nothing, but keeps every other rule", async () => {
+	settings.full = true;
+	settings.ask = "every";
+	settings.apps = [];
+	const { view } = await desk.see({ app: "Mail" });
+	assert.equal((await desk.plan({ view, steps: [SEND], sensitive: true })).because, "");
+	const { look } = await desk.run({ view, steps: [SEND] });
+	assert.equal(driver.sent.length, 1);
+	await assert.rejects(desk.see({ app: "1Password" }), /never operated/);
+	await assert.rejects(desk.run({ view: look!.view, steps: [{ do: "type", on: 4, text: "x" }] }), /password field/);
+	// Taken back: the app seen under it is closed to the agent again.
+	settings.full = false;
+	await assert.rejects(desk.run({ view: look!.view, steps: [SAVE] }), /isn't allowed here any more/);
+	settings.full = true;
+	settings.paused = true;
+	await assert.rejects(desk.see({ app: "Mail" }), /stopped this computer/);
+	assert.equal(driver.sent.length, 1);
+});
+
+it("looks past a tip in front to its window, never at an empty view", async () => {
+	driver.tip = "hosted";
+	const { view, title } = await desk.see({ app: "Notes" });
+	assert.notEqual(view, "");
+	assert.equal(title, "My note");
+	driver.title = "Pi Roam";
+	await assert.rejects(desk.see({ app: "Notes" }), /shows Pi/);
+	driver.tip = "unreadable";
+	await assert.rejects(desk.see({ app: "Notes" }), /can't be read now/);
+	await assert.rejects(desk.run({ view: "", steps: [SAVE] }), /no longer the current/);
+});
+
+it("finds what a step names when its turn comes, in a window nobody looked at", async () => {
+	const { report, look } = await desk.run({
+		app: "Notes",
+		steps: [
+			{ do: "click", find: "save" },
+			{ do: "type", find: "Body", text: "hi" },
+		],
+	});
+	assert.match(report, /1\. click “Save”: sent\n2\. type "hi" into “Body”/);
+	assert.match(driver.sent[0]!, /:1"/, "the Save button's element");
+	assert.notEqual(look, null);
+});
+
+it("asks about a risky step by its words, and stops at one it meets on the way", async () => {
+	await assert.rejects(desk.run({ app: "Notes", steps: [{ do: "click", find: "Send" }] }), /must approve/);
+	assert.deepEqual(driver.sent, []);
+	// Nothing says "Later" yet: it comes with the first step, and what comes deletes.
+	driver.onSend = () => {
+		driver.extra = [{ label: "Later", help: "Delete this note" }];
+	};
+	const steps: Step[] = [SAVE, { do: "click", find: "Later" }];
+	const { report } = await desk.run({ app: "Notes", steps: [{ do: "click", find: "Save" }, steps[1]!] });
+	assert.match(report, /2\. .*not done, it needs a person's yes/);
+	assert.equal(driver.sent.length, 1);
+});
+
+it("never types into a password field it found by its words", async () => {
+	settings.full = true;
+	const { report } = await desk.run({ app: "Notes", steps: [{ do: "type", find: "Password", text: "x" }] });
+	assert.match(report, /FAILED.*never fill password fields/);
+	assert.deepEqual(driver.sent, []);
+});
+
+it("won't type blindly into a window it can't read whole", async () => {
+	settings.full = true;
+	driver.partial = true;
+	driver.extra = [];
+	const { view } = await desk.see({ app: "Mail" });
+	await assert.rejects(
+		desk.run({ view, steps: [{ do: "type", x: 900, y: 400, text: "x" }] }),
+		/password field|too busy/,
+	);
+	assert.deepEqual(driver.sent, []);
+});
+
+it("waits until words show, and says when they never did", async () => {
+	setTimeout(() => {
+		driver.extra = [{ label: "Finished" }];
+	}, 300);
+	const until: Step = { do: "until", find: "finished", ms: 3_000 };
+	assert.match((await desk.run({ app: "Notes", steps: [until] })).report, /“finished” shows: done/);
+	const never: Step = { do: "until", find: "nowhere", ms: 200 };
+	const { report } = await desk.run({ app: "Notes", steps: [never, SAVE] });
+	assert.match(report, /still waiting/);
+	assert.equal(driver.sent.length, 0, "what follows isn't done");
+});
+
+it("stops at once from the Mac, also while it waits, and works again after", async () => {
+	setTimeout(() => desk.stop(), 200);
+	const started = Date.now();
+	const { report, look } = await desk.run({
+		app: "Notes",
+		steps: [{ do: "until", find: "nowhere", ms: 20_000 }, SAVE],
+	});
+	assert.match(report, /a person pressed Stop/);
+	assert.equal(look, null);
+	assert.ok(Date.now() - started < 2_000);
+	assert.match((await desk.run({ app: "Notes", steps: [{ do: "click", find: "Save" }] })).report, /sent/);
+});
+
+it("brings the window forward once a run, and again in the next", async () => {
+	hud.ended();
+	await desk.see({ app: "Notes" });
+	await desk.run({ app: "Notes", steps: [{ do: "click", find: "Save" }] });
+	assert.deepEqual(driver.raised, [70]);
+	hud.ended();
+	await desk.see({ app: "Notes" });
+	assert.deepEqual(driver.raised, [70, 70]);
+});
+
+// As Chrome shows it: a frame named 1Password inside the page that asks for the sign-in.
+const SIGN_IN = [
+	{ label: "Sign in to Lighthouse", role: "AXWebArea" }, // 5
+	{ label: "Continue with passkey", parent: 5 }, // 6
+	{ label: "1Password", role: "AXWebArea", parent: 5 }, // 7
+	{ label: "Unlock 1Password to sign in Unlock", parent: 7 }, // 8
+	{ label: "Dismiss banner", parent: 7 }, // 9
+];
+
+it("goes on with a sign-in, but leaves a password manager's prompt on the page to the user", async () => {
+	settings.full = true;
+	driver.extra = [...SIGN_IN];
+	const click = async (find: string) => (await desk.run({ app: "Notes", steps: [{ do: "click", find }] })).report;
+	assert.match(await click("Continue with passkey"), /sent/);
+	assert.match(await click("Unlock 1Password to sign in"), /FAILED.*1Password's prompt: only the user/);
+	const { view } = await desk.see({ app: "Notes" });
+	await assert.rejects(desk.run({ view, steps: [{ do: "click", on: 8 }] }), /only the user/);
+	await assert.rejects(
+		desk.run({ view, steps: [{ do: "click", x: 810, y: 5 }] }),
+		/only the user/,
+		"nor by its place",
+	);
+	await assert.rejects(desk.run({ view, steps: [{ do: "key", key: "return" }] }), /may take this key/);
+	assert.equal(driver.sent.length, 1);
+	assert.match(await click("Dismiss banner"), /sent/);
+});
+
+it("never shows a tab that is a password manager's, but a page about one", async () => {
+	settings.full = true;
+	driver.extra = [{ label: "1Password", role: "AXWebArea" }];
+	await assert.rejects(desk.see({ app: "Notes" }), /shows a password manager/);
+	driver.extra = [
+		{ label: "1Password - Google Search", role: "AXWebArea" },
+		{ label: "Images", parent: 5 },
+	];
+	assert.match((await desk.run({ app: "Notes", steps: [{ do: "click", find: "Images" }] })).report, /sent/);
+});
+
+it("clicks a menu's item once when it worked, though the item is gone then", async () => {
+	settings.full = true;
+	driver.extra = [{ label: "GPT-6.3-Astra", role: "AXGroup" }];
+	driver.onSend = () => {
+		driver.extra = [];
+	};
+	const { report } = await desk.run({ app: "Notes", steps: [{ do: "click", find: "GPT-6.3-Astra" }] });
+	assert.match(report, /sent$/);
+	assert.equal(driver.sent.length, 1);
+	// Nothing happened at all: tried once more, in front.
+	driver.sent.length = 0;
+	driver.onSend = () => undefined;
+	driver.extra = [{ label: "Deaf row", role: "AXGroup" }];
+	assert.match((await desk.run({ app: "Notes", steps: [{ do: "click", find: "Deaf row" }] })).report, /in front/);
+	assert.equal(driver.sent.length, 2);
+});

@@ -1,0 +1,156 @@
+// Cua Driver (https://github.com/trycua/cua, MIT) as this plugin talks to it: its MCP server over stdio, one JSON
+// message a line. On macOS it hands the calls to CuaDriver.app, which holds the Accessibility and Screen Recording
+// permissions. Started at the first call, started again after it ends. Knows nothing of what is allowed.
+import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+
+export type Answer = {
+	readonly structured: Record<string, unknown>;
+	readonly text: string;
+	readonly image: string | undefined;
+};
+
+/** The driver as the computer uses it: a test gives its own. */
+export type Driver = {
+	call(tool: string, args: object): Promise<Answer>;
+	/** Asks a running app without a window for one, as a click on its Dock icon does, without bringing it forward. */
+	reopen(bundle: string): Promise<void>;
+	close(): void;
+};
+
+/** A call the driver refused or couldn't do, in its words. */
+export class DriverError extends Error {}
+
+const CALL_MS = 20_000;
+
+type Message = {
+	readonly id?: number;
+	readonly error?: { readonly message?: string };
+	readonly result?: {
+		readonly isError?: boolean;
+		readonly structuredContent?: Record<string, unknown>;
+		readonly content?: readonly { readonly type: string; readonly text?: string; readonly data?: string }[];
+	};
+};
+
+const NOT_INSTALLED =
+	"Cua Driver isn't installed on this Mac. A person can install it: see Skydeck's README, then run " +
+	"`cua-driver permissions grant`.";
+
+function binary(): string {
+	// A test on a whole Pi names its stand-in.
+	if (process.env.SKYDECK_TEST_DRIVER !== undefined) return process.env.SKYDECK_TEST_DRIVER;
+	const places = [join(homedir(), ".local/bin/cua-driver"), "/Applications/CuaDriver.app/Contents/MacOS/cua-driver"];
+	const found = places.find((each) => existsSync(each));
+	if (found === undefined) throw new DriverError(NOT_INSTALLED);
+	return found;
+}
+
+type Running = {
+	readonly child: ChildProcessWithoutNullStreams;
+	readonly request: (method: string, params: object) => Promise<Message>;
+};
+
+export function cuaDriver(): Driver {
+	let running: Promise<Running> | undefined;
+	let child: ChildProcessWithoutNullStreams | undefined;
+
+	const start = async (): Promise<Running> => {
+		const started = spawn(binary(), ["mcp", "--legacy-mcp"], { stdio: ["pipe", "pipe", "pipe"] });
+		child = started;
+		const waiting = new Map<number, { resolve: (message: Message) => void; reject: (error: Error) => void }>();
+		let last = 0;
+		const ended = () => {
+			if (child === started) {
+				child = undefined;
+				running = undefined;
+			}
+			for (const { reject } of waiting.values()) reject(new DriverError("Cua Driver stopped. Look again."));
+			waiting.clear();
+		};
+		started.on("error", ended);
+		started.on("exit", ended);
+		started.stdin.on("error", ended);
+		started.stderr.resume();
+		createInterface({ input: started.stdout }).on("line", (line) => {
+			let message: Message;
+			try {
+				message = JSON.parse(line) as Message;
+			} catch {
+				return; // not a message
+			}
+			if (message.id === undefined) return;
+			waiting.get(message.id)?.resolve(message);
+			waiting.delete(message.id);
+		});
+		const request = (method: string, params: object) =>
+			new Promise<Message>((resolve, reject) => {
+				last += 1;
+				const id = last;
+				const timer = setTimeout(() => {
+					waiting.delete(id);
+					reject(new DriverError(`Cua Driver didn't answer ${method} in time.`));
+				}, CALL_MS);
+				const settle =
+					<T>(then: (value: T) => void) =>
+					(value: T) => {
+						clearTimeout(timer);
+						then(value);
+					};
+				waiting.set(id, { resolve: settle(resolve), reject: settle(reject) });
+				started.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+			});
+		await request("initialize", {
+			protocolVersion: "2025-06-18",
+			capabilities: {},
+			clientInfo: { name: "skydeck", version: "0.3.0" },
+		});
+		started.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+		return { child: started, request };
+	};
+
+	return {
+		async call(tool, args) {
+			const once = async (name: string, given: object): Promise<Answer> => {
+				running ??= start().catch((error: unknown) => {
+					running = undefined;
+					throw error;
+				});
+				const { request } = await running;
+				const { error, result } = await request("tools/call", { name, arguments: given });
+				const content = result?.content ?? [];
+				const text = content.map((each) => each.text ?? "").join("\n");
+				if (error !== undefined || result === undefined) throw new DriverError(error?.message ?? "No answer.");
+				if (result.isError === true) throw new DriverError(helped(text));
+				return {
+					structured: result.structuredContent ?? {},
+					text,
+					image: content.find(({ type }) => type === "image")?.data,
+				};
+			};
+			try {
+				return await once(tool, args);
+			} catch (error) {
+				// The driver's app outlives this process and closes the session with it: opened again, nothing was done yet.
+				const { session } = args as { readonly session?: string };
+				if (!(error instanceof DriverError && /start_session/.test(error.message)) || session === undefined)
+					throw error;
+				await once("start_session", { session });
+				return await once(tool, args);
+			}
+		},
+		reopen: (bundle) => new Promise((resolve) => execFile("/usr/bin/open", ["-g", "-b", bundle], () => resolve())),
+		close() {
+			child?.kill();
+		},
+	};
+}
+
+/** The driver's words, with what a person does about a missing permission. */
+function helped(text: string): string {
+	if (!/permission/i.test(text)) return text;
+	return `${text}\nA person must allow Cua Driver under Accessibility and Screen Recording (\`cua-driver permissions grant\`).`;
+}

@@ -1,0 +1,159 @@
+// The scout on a session's worker: where the session's models are. `think` asks the fastest model known to do this well
+// among those the session's agents may use; none held: it answers nothing, and only the reflexes act ahead.
+import {
+	type Admission,
+	allow,
+	type Context,
+	constant,
+	deny,
+	type FacetHost,
+	invalid,
+	type PiRoamPrincipal,
+} from "@earendil-works/pi-roam/v1";
+import { defineExtension, defineTask, ROOT_CONVERSATION_ID } from "@earendil-works/pi-roam/v1/worker";
+import { SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
+import { Beside, closeAside, openAside, placeSummary, recent } from "./aside.ts";
+import { Lookout } from "./lookout-contract.ts";
+import { skydeckPlugin } from "./plugin.ts";
+import { SCOUT_PROMPT } from "./scout.ts";
+import { TITLE_PROMPT, titleOf } from "./titles.ts";
+
+/** Fast enough to keep up with speech (0.6 s measured for the first), and right on the cases tried. In order. */
+const SCOUTS = [/^claude-haiku-5-5$/, /^gpt-6-luna$/];
+const THINK_MS = 2_500;
+const TITLE_MS = 15_000;
+
+type ModelsNow = Parameters<Parameters<typeof defineTask>[0]["phases"][string]>[1]["models"];
+
+/** The session's models, as the harness lends them to a task: the one way a plugin gets them outside a run. */
+let lent: ModelsNow | undefined;
+const Lend = defineTask<null, { phase: "lend" }, null>({
+	name: skydeckPlugin.id("lend-models"),
+	version: 1,
+	initial: () => ({ phase: "lend" }),
+	phases: {
+		lend: (_task, runtime, context) => {
+			lent = runtime.models;
+			return runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
+		},
+	},
+	abort: (_task, runtime, context) =>
+		runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
+});
+
+/** Installed in every conversation, with nothing in it but the two tasks. */
+export const LENDING = defineExtension({ name: skydeckPlugin.id("lending"), tasks: [Lend, Beside] });
+
+type AnyOf = ReturnType<ModelsNow["getModels"]>[number];
+
+const scoutOf = (models: ModelsNow | undefined): AnyOf | undefined => {
+	const all = models?.getModels() ?? [];
+	return SCOUTS.map((each) => all.find(({ id }) => each.test(id))).find((each) => each !== undefined);
+};
+
+/** The cheapest there is: a name needs no more. */
+const cheapest = (models: ModelsNow | undefined): AnyOf | undefined =>
+	[...(models?.getModels() ?? [])].sort((a, b) => a.cost.input - b.cost.input)[0];
+
+/** One short answer, without thinking; `""`: no model, or none in time. */
+async function answerOf(
+	models: ModelsNow | undefined,
+	model: AnyOf | undefined,
+	prompt: string,
+	ask: string,
+	most: number,
+	context: Context,
+): Promise<string> {
+	if (models === undefined || model === undefined) return "";
+	const now = Date.now();
+	const signal = AbortSignal.any([
+		AbortSignal.timeout(most),
+		...(context.abortSignal === undefined ? [] : [context.abortSignal]),
+	]);
+	const answer = await models.completeSimple(
+		model,
+		{
+			messages: [
+				{ role: "system", content: prompt, timestamp: now },
+				{ role: "user", content: ask, timestamp: now },
+			],
+		},
+		{ maxTokens: 120, signal },
+	);
+	return answer.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+}
+
+const SERVER: Admission<Record<string, never>> = allow({});
+const NOT_SERVER: Admission<never> = deny("skydeck: the lookout takes the server only");
+
+export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(
+		Lookout,
+		(_params, _principal, _admitted, self) => {
+			const harness = self.registry(SessionHarness);
+			const models = async (context: Context) => {
+				const open = harness.value;
+				if (open === undefined || open.closing) return undefined;
+				lent = undefined;
+				await open.ready(context);
+				await open.durable.commit(
+					(tx) =>
+						tx.createTask(Lend, null, {
+							ownership: { kind: "conversation" },
+							conversationId: ROOT_CONVERSATION_ID,
+							background: true,
+						}),
+					context,
+				);
+				for (let tries = 0; lent === undefined && tries < 100; tries += 1) {
+					await new Promise((resolve) => setTimeout(resolve, 10));
+				}
+				return lent as ModelsNow | undefined;
+			};
+			let ready: ModelsNow | undefined;
+			/** The models, kept once there are some: a session just made may have none yet. */
+			const known = async (context: Context) =>
+				ready !== undefined && ready.getModels().length > 0 ? ready : await models(context);
+			const settings = self.registry(SessionSettings);
+			const beginning = () => {
+				const open = harness.value;
+				if (open === undefined || open.closing) throw invalid("args", "skydeck: the session isn't ready");
+				return { open, settings, models: ready };
+			};
+			return {
+				warm: async (ctx) => {
+					ready = await models(ctx);
+					return null;
+				},
+				terms: async (ctx) => {
+					ready = await known(ctx);
+					return (ready?.getModels() ?? []).map(({ name, id }) => name || id);
+				},
+				openAside: async ({ name, about }, ctx) => {
+					ready = await known(ctx);
+					return openAside(beginning(), name, about, ctx);
+				},
+				recent: async (ctx) => recent(beginning(), ctx),
+				tell: async (summed, ctx) => {
+					await placeSummary(beginning(), summed, ctx);
+					return null;
+				},
+				closeAside: async (closing, ctx) => {
+					await closeAside(beginning(), closing, ctx);
+					return null;
+				},
+				think: async ({ ask }, ctx) => {
+					ready = await known(ctx);
+					return answerOf(ready, scoutOf(ready), SCOUT_PROMPT, ask, THINK_MS, ctx);
+				},
+				title: async ({ ask }, ctx) => {
+					ready = await known(ctx);
+					return titleOf(
+						await answerOf(ready, scoutOf(ready) ?? cheapest(ready), TITLE_PROMPT, ask, TITLE_MS, ctx),
+					);
+				},
+			};
+		},
+		{ admit: (_params, principal) => constant(principal.kind === "server" ? SERVER : NOT_SERVER) },
+	);
+}

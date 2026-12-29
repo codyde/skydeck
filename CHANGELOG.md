@@ -1,0 +1,61 @@
+# Changelog
+
+## [0.9.0]
+
+- Named `skydeck` (was under a personal name). Pi takes it as a new plugin: make its Computer, allowed apps and voice again.
+- Your own words for the recognizer, in `~/Library/Application Support/Skydeck/words.json`.
+- The Mac helper is built for Apple silicon and Intel.
+
+## [0.8.1]
+
+- Threads get a short name from what was asked and done, by a small cheap model (Claude Haiku 5.5 when there): at the first words, and again at the end. Older ones are named too.
+- Threads left empty by a tap are really removed.
+- "New live session" right after going live begins another thread, not the last one again.
+
+## [0.8.0]
+
+- Skydeck's own space: each live session gets a thread there, named after what was done; one within ten minutes goes on in it.
+- "Go live here" beside Send in any chat: its background goes in, its summary comes back.
+- "Send this to the … chat" out loud.
+- A stop right after the end no longer costs the summary.
+
+## [0.7.0]
+
+- Password managers' prompts in web pages are off limits, as their apps are; signing in goes on when told to.
+- Hears names: apps, models, terms and what is on the screen.
+- Waits longer when a sentence isn't finished, and ends each direction with a word on the pill.
+- Acting ahead never holds up a direction, and never goes back.
+- A click that worked is no longer made a second time.
+
+## [0.6.0]
+
+- A live session is a conversation of its own: the chat gets one summary when it ends.
+
+## [0.5.0]
+
+- Live sessions: tap ⌃⌥Space and keep directing; the microphone stays open and the apps stay in front until you end it.
+
+## [0.4.1]
+
+- Hands-free sends by itself when you stop speaking, and a pause no longer loses what was said before it.
+- Opens a website you name in the browser in front, while you speak.
+
+## [0.4.0]
+
+- Acts while you speak: opens the app and the item you name before the sentence ends, and hands the agent the window as it is.
+- Answers stay in Pi, which comes back when the agent is done; the app it works in comes forward.
+
+## [0.3.0]
+
+- Voice: hold ⌃⌥Space and speak, with a Mac helper that shows what the agent does and stops it (Esc twice).
+- Highlights: the agent can point at things on the screen.
+- Fewer, larger turns: up to 20 steps that find what they name, wait for it, and answer with what changed.
+- Reads busy windows whole (1,500 elements, was 250), so approvals and password fields hold there too.
+
+## [0.2.0]
+
+- Full control: a person lets the agent use any app without questions.
+
+## [0.1.0]
+
+- The Computer: look, act and ask for an app, with approvals, Stop and a live view.

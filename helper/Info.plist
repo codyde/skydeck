@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+	<key>CFBundleIdentifier</key><string>skydeck.helper</string>
+	<key>CFBundleName</key><string>Skydeck</string>
+	<key>CFBundleExecutable</key><string>Skydeck</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>0.9.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>LSUIElement</key><true/>
+	<key>NSMicrophoneUsageDescription</key><string>Skydeck listens while you hold its shortcut or run a live session, to turn what you say into a request for your agent.</string>
+	<key>NSSpeechRecognitionUsageDescription</key><string>Skydeck turns what you say into text on this Mac.</string>
+</dict></plist>
