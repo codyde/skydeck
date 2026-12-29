@@ -3,6 +3,7 @@
 ## [0.12.0]
 
 - The Skydeck space has a page of its own: how to start talking, what each session got done, and the last window seen, with the blue ring from the Mac. A space made before gets it too, once; **Opens with** in its Settings changes it.
+- The space has its own icon in the sidebar, a window with the ring, blue while a live session runs.
 
 ## [0.11.1]
 

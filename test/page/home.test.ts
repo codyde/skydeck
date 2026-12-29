@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { openPage, owner } from "@earendil-works/pi-roam/v1/testing";
@@ -48,8 +49,8 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 		if (folder !== undefined) await page.browser.screenshot(join(folder, `${name}.png`));
 	};
 	// A stand-in for the Mac helper.
-	const folder = process.env.SKYDECK_TEST_FOLDER!;
-	const mac = connect(join(folder, readdirSync(folder).find((each) => each.endsWith(".sock"))!));
+	const at = process.env.SKYDECK_TEST_FOLDER!;
+	const mac = connect(join(at, readdirSync(at).find((each) => each.endsWith(".sock"))!));
 	t.after(() => mac.destroy());
 	const say = (message: object) => mac.write(`${JSON.stringify(message)}\n`);
 	const reads = (words: string) =>
@@ -61,6 +62,26 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	await reads("and say what you want done");
 	await page.browser.wait(`document.querySelector("[data-skydeck-home]").textContent.includes("Nothing here yet")`);
 	await shot("home-empty");
+	// Its own icon in the sidebar; another project keeps Pi's folder, closed and open.
+	const other = await host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const input = { folder: tmpdir() as never };
+		const { workspace } = await makeWorkspace(things, Project, { workspace: pi, name: "webshop", input, by }, ctx);
+		await makeWorkspace(things, SessionWorkspace, { workspace, name: "Fix checkout", input: {}, by }, ctx);
+		return workspace;
+	}, context);
+	await page.browser.wait(`document.querySelector('[data-coding-fold="${space}"] [data-skydeck-icon]') !== null`);
+	const fold = `[data-coding-fold="${other}"]`;
+	// One of the two shows, and it is the one of the row's fold.
+	const folder = (open: boolean) =>
+		page.browser.wait(
+			`(() => { const at = document.querySelector('${fold}'); const shown = [...(at?.querySelectorAll("[data-skydeck-folder]") ?? [])].filter((each) => getComputedStyle(each).display !== "none"); return at?.getAttribute("aria-expanded") === "${open}" && shown.length === 1 && shown[0].dataset.skydeckFolder === "${open ? "open" : "folded"}"; })()`,
+		);
+	await folder(false);
+	await page.browser.click(fold);
+	await folder(true);
+	await page.browser.click(fold);
+	await folder(false);
 	await host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const { ThingsList, until } = await import("@earendil-works/pi-roam/v1");
@@ -100,6 +121,7 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	await page.browser.size(viewport);
 	say({ type: "live", on: true });
 	await reads("Listening");
+	await page.browser.wait(`document.querySelector('[data-skydeck-icon="live"]') !== null`);
 	await shot("home-live");
 	say({ type: "live", on: false });
 	await reads("and say what you want done");

@@ -3,6 +3,7 @@ import { defineFacet, Pi, Translations } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ComputerIcon, Recommended, requestForm, thingPage, workspaceView } from "@earendil-works/pi-roam/v1/web";
+import { CodingRailRows } from "@earendil-works/pi-roam/v1/web/coding";
 import { composerPart, entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { COMPUTER_READ, ComputerScreen, SpokenBody } from "./computer-view.tsx";
 import {
@@ -20,6 +21,7 @@ import { SkydeckHome } from "./home.tsx";
 import { LiveBriefingLine, LiveSummaryCard } from "./live-card.tsx";
 import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
+import { ProjectIcon } from "./space-icon.tsx";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, ComputerKind, {
@@ -41,6 +43,7 @@ export default defineFacet((_host, self) => {
 		component: SkydeckHome,
 		kinds: [Project],
 	});
+	self.contribute(CodingRailRows, [{ kind: Project.name, icon: ProjectIcon }]);
 	// "New Computer" in the sidebar's ⋯, and first in a chat's New…: the way in for someone who just installed this.
 	self.contribute(Recommended, [
 		{ place: Pi, kinds: [ComputerKind] },

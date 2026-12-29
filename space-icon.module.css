@@ -1,0 +1,27 @@
+.glyph {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	flex: none;
+	fill: none;
+	stroke: currentcolor;
+	stroke-width: 1.8;
+}
+
+.live {
+	stroke: light-dark(#007aff, #0a84ff);
+}
+
+/* The folder opens with its row, as Pi's own does: the row's fold says which. */
+.folded,
+.open {
+	display: contents;
+}
+
+.open,
+[aria-expanded="true"] .folded {
+	display: none;
+}
+
+[aria-expanded="true"] .open {
+	display: contents;
+}
