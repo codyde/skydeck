@@ -3,7 +3,7 @@
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { ErrorLine, navigate, type ThingViewProps, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type CSSProperties, useState } from "react";
-import type { Ask, ComputerKind } from "./contract.ts";
+import type { Ask, ComputerKind, SetupState, Switch } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 export const COMPUTER_READ = [
@@ -16,6 +16,7 @@ export const COMPUTER_READ = [
 	"voice",
 	"voiceNote",
 	"place",
+	"setup",
 ] as const;
 
 const ASKS: readonly Ask[] = ["risky", "every", "never"];
@@ -37,7 +38,7 @@ const DOT: CSSProperties = {
 };
 
 export function ComputerScreen({ held }: ThingViewProps<typeof ComputerKind, typeof COMPUTER_READ>) {
-	const { paused, ask, apps, shot, activity, full, voice, voiceNote, place } = held.data;
+	const { paused, ask, apps, shot, activity, full, voice, voiceNote, place, setup } = held.data;
 	const { control, edit } = held.can;
 	// Stop has its own action: nothing else under way ever holds it back.
 	const stopping = useAction(held);
@@ -68,9 +69,15 @@ export function ComputerScreen({ held }: ThingViewProps<typeof ComputerKind, typ
 							{t(paused ? "resume" : "stop")}
 						</Button>
 					)}
-					<Text>{t(paused ? "stopped" : "running")}</Text>
+					{(paused || isReady(setup)) && <Text>{t(paused ? "stopped" : "running")}</Text>}
 				</div>
 				<ErrorLine text={stopping.error} />
+				<Checklist
+					setup={setup}
+					pending={editing.pending}
+					install={edit && (() => void editing.run((ctx) => edit.installDriver({}, ctx)))}
+					allow={edit && ((which) => void editing.run((ctx) => edit.allowDriver({ which }, ctx)))}
+				/>
 				{shot === null ? (
 					<Text>{t("nothingYet")}</Text>
 				) : (
@@ -207,6 +214,78 @@ export function ComputerScreen({ held }: ThingViewProps<typeof ComputerKind, typ
 						))}
 					</Stack>
 				)}
+			</Stack>
+		</div>
+	);
+}
+
+const isReady = ({ driver, accessibility, screen }: SetupState) => driver === "ready" && accessibility && screen;
+
+/** What this Mac still needs, one thing at a time; nothing once it has it all. */
+function Checklist({
+	setup,
+	pending,
+	install,
+	allow,
+}: {
+	readonly setup: SetupState;
+	readonly pending: boolean;
+	readonly install: (() => void) | undefined;
+	readonly allow: ((which: Switch) => void) | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const { driver, accessibility, screen } = setup;
+	if (driver === "unknown" || isReady(setup)) return null;
+	if (driver === "unsupported") return <Text>{t("setupUnsupported")}</Text>;
+	const has = driver === "ready";
+	const steps = [
+		{ id: "driver", done: has, open: !has, title: t("setupDriver"), note: t("setupDriverNote"), act: install },
+		{
+			id: "accessibility",
+			done: accessibility,
+			open: has && !accessibility,
+			title: t("setupAccessibility"),
+			note: t("setupAccessibilityNote"),
+			act: allow && (() => allow("accessibility")),
+		},
+		{
+			id: "screen",
+			done: screen,
+			open: has && accessibility && !screen,
+			title: t("setupScreen"),
+			note: t("setupScreenNote"),
+			act: allow && (() => allow("screen")),
+		},
+	];
+	return (
+		<div data-skydeck-setup>
+			<Stack gap="small">
+				<strong>{t("setupTitle")}</strong>
+				<Text>{t("setupWhy")}</Text>
+				{steps.map(({ id, done, open, title, note, act }, index) => (
+					<Stack gap="xSmall" key={id}>
+						<Text>{`${done ? "✓" : `${index + 1}.`} ${title}`}</Text>
+						{open && <Text>{note}</Text>}
+						{open && act !== undefined && (
+							<div style={ROW}>
+								<Button
+									data-skydeck-setup-step={id}
+									hierarchy="primary"
+									pending={pending || driver === "installing"}
+									onClick={act}
+								>
+									{t(
+										id !== "driver"
+											? "setupOpen"
+											: driver === "installing"
+												? "setupInstalling"
+												: "setupInstall",
+									)}
+								</Button>
+							</div>
+						)}
+					</Stack>
+				))}
 			</Stack>
 		</div>
 	);

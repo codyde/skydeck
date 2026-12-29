@@ -1,7 +1,10 @@
 // The live view in the whole app, as its owner uses it: Stop and Resume, and choosing what needs a yes, kept by the
 // server. `SKYDECK_SHOTS=<folder>` keeps a screenshot.
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { openPage, owner } from "@earendil-works/pi-roam/v1/testing";
@@ -9,6 +12,14 @@ import { ComputerKind } from "../../contract.ts";
 import { pluginCopy } from "../plugin-copy.ts";
 
 const ROOT = await pluginCopy();
+// A stand-in for Cua Driver, its switches off at first.
+const SWITCHES = join(mkdtempSync(join(tmpdir(), "skydeck-switches-")), "switches.json");
+const switches = (accessibility: boolean, screen_recording: boolean) =>
+	writeFileSync(SWITCHES, JSON.stringify({ accessibility, screen_recording }));
+switches(false, false);
+process.env.SKYDECK_TEST_SWITCHES = SWITCHES;
+process.env.SKYDECK_TEST_DRIVER = fileURLToPath(new URL("../fake-cua.mjs", import.meta.url));
+
 const button = (name: string) =>
 	`[...document.querySelectorAll("[data-skydeck] button")].find((each) => each.textContent.trim() === "${name}")`;
 
@@ -25,6 +36,15 @@ it("stops, resumes, and keeps what needs a yes", async (t) => {
 	}, context);
 	await page.open(path);
 	await page.browser.wait(`${button("Stop")} !== undefined`);
+	// What the Mac still needs, one thing at a time, ticked off by itself.
+	const step = (id: string) => `document.querySelector('[data-skydeck-setup-step="${id}"]') !== null`;
+	await page.browser.wait(`${step("accessibility")} && !${step("screen")} && !${step("driver")}`);
+	const shots = process.env.SKYDECK_SHOTS;
+	if (shots !== undefined) await page.browser.screenshot(join(shots, "setup.png"));
+	switches(true, false);
+	await page.browser.wait(`${step("screen")} && !${step("accessibility")}`);
+	switches(true, true);
+	await page.browser.wait('document.querySelector("[data-skydeck-setup]") === null');
 	await page.browser.click("[data-skydeck-stop]");
 	await page.browser.wait(`${button("Resume")} !== undefined`);
 	await page.browser.click("[data-skydeck-stop]");

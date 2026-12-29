@@ -15,6 +15,22 @@ export const messages = skydeckPlugin.messages({
 		resume: "Resume",
 		running: "Ready",
 		stopped: "Stopped. The agent can't see or do anything here until you resume.",
+		setupTitle: "Get this Mac ready",
+		setupWhy: "Agents see and use apps through Cua Driver, a free app by Cua. This list ticks itself off.",
+		setupDriver: "Install Cua Driver",
+		setupDriverNote:
+			"About 60 MB, from Cua's own release into your Applications folder. It may send Cua anonymous usage data; the README says how to turn that off.",
+		setupInstall: "Install",
+		setupInstalling: "Installing…",
+		setupAccessibility: "Allow it to click and type",
+		setupAccessibilityNote: "In System Settings, turn on Cua Driver under Accessibility.",
+		setupScreen: "Allow it to see windows",
+		setupScreenNote:
+			"In System Settings, turn on Cua Driver under Screen Recording (Screen & System Audio Recording). If macOS asks to quit and reopen it, do.",
+		setupOpen: "Open settings",
+		setupUnsupported: "Pi runs on a computer that isn't a Mac: Skydeck only works on macOS.",
+		setupFailed:
+			"Cua Driver couldn't be installed. Check the connection, and that you may add apps to the Applications folder, or install it yourself: the README says how.",
 		nothingYet: "Nothing seen yet. Ask the agent to do something in an app.",
 		screenshot: (app: string) => `What the agent last saw in ${app}`,
 		apps: "Allowed apps",

@@ -1,6 +1,19 @@
 #!/usr/bin/env node
 // Cua Driver's MCP server as `driver.ts` starts it, with one app, Notes: for tests on a whole Pi, which never touch the Mac.
+import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+
+// Its two switches, as a test sets them in a file; on without one.
+if (process.argv[2] === "permissions") {
+	let said = '{"accessibility":true,"screen_recording":true}';
+	try {
+		said = readFileSync(process.env.SKYDECK_TEST_SWITCHES ?? "", "utf8");
+	} catch {
+		// on
+	}
+	process.stdout.write(said);
+	process.exit(0);
+}
 
 const ANSWERS = {
 	list_apps: { apps: [{ bundle_id: "com.apple.Notes", name: "Notes", pid: 7, running: true, active: false }] },

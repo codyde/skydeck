@@ -234,8 +234,19 @@ const ComputerKindV3 = ComputerKindV2.evolve((e) =>
 
 const SendTo = obj({ chat: str({ min: 1, max: 200 }), text: str({ min: 1, max: 8_000 }) });
 
+/** What this Mac has of what agents need: Cua Driver, and its two switches in System Settings. */
+export const SetupState = obj({
+	driver: oneOf("unknown", "unsupported", "missing", "installing", "ready"),
+	accessibility: bool(),
+	screen: bool(),
+});
+export type SetupState = Static<typeof SetupState>;
+/** A switch of Cua Driver's in System Settings. */
+export const Switch = oneOf("accessibility", "screen");
+export type Switch = Static<typeof Switch>;
+
 /** Version 4: Skydeck's own space (`place` says whether a computer is in a chat or a space), and words sent to a chat. */
-export const ComputerKind = ComputerKindV3.evolve((e) =>
+const ComputerKindV4 = ComputerKindV3.evolve((e) =>
 	e
 		.addState("place", oneOf("chat", "space"))
 		.addMethod("setUpSpace", obj({}), WorkspaceId)
@@ -246,6 +257,30 @@ export const ComputerKind = ComputerKindV3.evolve((e) =>
 		.changeTick("use", { gives: ["read", "see", "plan", "run", "findApp", "approve", "grantApp", "sendTo"] })
 		.changeTick("edit", {
 			gives: ["control", "setAsk", "addApp", "removeApp", "setFull", "setVoice", "setUpSpace"],
+		}),
+);
+
+/** Version 5: what this Mac still needs, and getting it. */
+export const ComputerKind = ComputerKindV4.evolve((e) =>
+	e
+		.addState("setup", SetupState)
+		.addMethod("installDriver", obj({}), nul())
+		.addMethod("allowDriver", obj({ which: Switch }), nul())
+		.changeTick("read", {
+			gives: ["paused", "ask", "apps", "shot", "activity", "full", "voice", "voiceNote", "place", "setup"],
+		})
+		.changeTick("edit", {
+			gives: [
+				"control",
+				"setAsk",
+				"addApp",
+				"removeApp",
+				"setFull",
+				"setVoice",
+				"setUpSpace",
+				"installDriver",
+				"allowDriver",
+			],
 		}),
 );
 

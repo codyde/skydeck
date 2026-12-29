@@ -8,11 +8,15 @@ Beta, for macOS 14 or later and Pi Roam 1.12 or later. It uses [Cua Driver](http
 
 ## Set up
 
-1. **Cua Driver** (built with 0.88.0). Download `https://cua.ai/driver/install.sh`, read it, run it. Then run `~/.local/bin/cua-driver permissions grant` and allow **Cua Driver** under Accessibility and Screen Recording. Optional: `~/.local/bin/cua-driver telemetry disable`.
-2. **The plugin.** In Pi, open the Plugins page, choose **Add plugin** and enter `git:github.com/codyde/skydeck`.
-3. **A Computer.** In a session, **+ New**, then **Computer**, and allow the apps it may use. Typed requests work from here.
+1. **The plugin.** In Pi, open the Plugins page, choose **Add plugin** and enter `git:github.com/codyde/skydeck`.
+2. **A Computer.** In a session, **+ New**, then **Computer**. Under **Get this Mac ready** it installs Cua Driver and takes you to its two switches in System Settings, Accessibility and Screen Recording.
+3. **Your apps.** Allow the ones it may use, or let the agent ask. Typed requests work from here.
 4. **Voice**, if you want it. Press **Turn on voice** in the Computer and allow the microphone and speech recognition. The first time, it downloads Skydeck's small Mac app (signed, and notarized by Apple) to `~/Library/Application Support/Skydeck/`.
 5. **Set up the Skydeck space** in the Computer, if you want each live session in a thread of its own.
+
+### Cua Driver by hand
+
+The button installs Cua's 0.88.0 release, the one this was built with; a Cua Driver already there is used as it is. To do it yourself, see [Cua's own instructions](https://github.com/trycua/cua), then run `~/.local/bin/cua-driver permissions grant`. Its anonymous usage data is Cua's: `/Applications/CuaDriver.app/Contents/MacOS/cua-driver telemetry disable` turns it off.
 
 ### Your own words
 

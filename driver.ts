@@ -37,14 +37,19 @@ type Message = {
 };
 
 const NOT_INSTALLED =
-	"Cua Driver isn't installed on this Mac. A person can install it: see Skydeck's README, then run " +
-	"`cua-driver permissions grant`.";
+	"Cua Driver isn't installed on this Mac. A person can install it from this Computer's live view in Pi, under " +
+	"“Get this Mac ready”.";
 
-function binary(): string {
+/** Where Cua Driver is; `undefined`: nowhere. */
+export function driverBinary(): string | undefined {
 	// A test on a whole Pi names its stand-in.
 	if (process.env.SKYDECK_TEST_DRIVER !== undefined) return process.env.SKYDECK_TEST_DRIVER;
 	const places = [join(homedir(), ".local/bin/cua-driver"), "/Applications/CuaDriver.app/Contents/MacOS/cua-driver"];
-	const found = places.find((each) => existsSync(each));
+	return places.find((each) => existsSync(each));
+}
+
+function binary(): string {
+	const found = driverBinary();
 	if (found === undefined) throw new DriverError(NOT_INSTALLED);
 	return found;
 }
@@ -152,5 +157,5 @@ export function cuaDriver(): Driver {
 /** The driver's words, with what a person does about a missing permission. */
 function helped(text: string): string {
 	if (!/permission/i.test(text)) return text;
-	return `${text}\nA person must allow Cua Driver under Accessibility and Screen Recording (\`cua-driver permissions grant\`).`;
+	return `${text}\nA person must allow Cua Driver under Accessibility and Screen Recording (this Computer's live view in Pi has the buttons).`;
 }

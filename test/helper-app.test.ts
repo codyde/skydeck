@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { installHelper, older } from "../helper-app.ts";
+import { switchesOf } from "../setup.ts";
 
 const appIn = (folder: string, version: string) => {
 	mkdirSync(join(folder, "Skydeck.app/Contents"), { recursive: true });
@@ -40,19 +41,18 @@ it(
 		const at = folder();
 		let got = 0;
 		const means = {
-			folder: at,
 			get: async () => {
 				got += 1;
 				return file;
 			},
 			check: async () => {},
 		};
-		assert.equal(await installHelper(wanted, means), true);
+		assert.equal(await installHelper(wanted, at, means), true);
 		assert.equal(has(at), "0.10.0");
-		assert.equal(await installHelper(wanted, means), false);
+		assert.equal(await installHelper(wanted, at, means), false);
 		assert.equal(got, 1);
 		appIn(at, "0.9.0");
-		assert.equal(await installHelper(wanted, means), true);
+		assert.equal(await installHelper(wanted, at, means), true);
 		assert.equal(has(at), "0.10.0");
 		assert.deepEqual(readdirSync(at), ["Skydeck.app"], "nothing left beside it");
 	},
@@ -66,14 +66,23 @@ it(
 		const wanted = { version: "0.10.0", sha256: createHash("sha256").update(file).digest("hex") };
 		const at = folder();
 		appIn(at, "0.9.0");
-		const means = { folder: at, get: async () => file, check: async () => {} };
-		await assert.rejects(installHelper({ ...wanted, sha256: "0".repeat(64) }, means), /isn't the published file/);
+		const means = { get: async () => file, check: async () => {} };
+		await assert.rejects(installHelper({ ...wanted, sha256: "0".repeat(64) }, at, means), /isn't the published file/);
 		await assert.rejects(
-			installHelper(wanted, { ...means, check: () => Promise.reject(new Error("not signed by them")) }),
+			installHelper(wanted, at, { ...means, check: () => Promise.reject(new Error("not signed by them")) }),
 			/not signed by them/,
 		);
-		await assert.rejects(installHelper({ ...wanted, sha256: "" }, means), /no helper is published/);
+		await assert.rejects(installHelper({ ...wanted, sha256: "" }, at, means), /no helper is published/);
 		assert.equal(has(at), "0.9.0");
 		assert.deepEqual(readdirSync(at), ["Skydeck.app"]);
 	},
 );
+
+it("reads Cua Driver's switches, and takes nothing it doesn't know for an answer", () => {
+	assert.deepEqual(switchesOf('{"accessibility": true, "screen_recording": false, "more": 1}'), {
+		accessibility: true,
+		screen: false,
+	});
+	for (const text of ["", "null", "{}", '{"accessibility": "yes", "screen_recording": true}'])
+		assert.equal(switchesOf(text), undefined, text);
+});

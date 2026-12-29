@@ -27,6 +27,7 @@ import { haveHelper } from "./helper-app.ts";
 import { Full, Settings, serveWork, Work } from "./live.ts";
 import { messages } from "./messages.ts";
 import { Pilot, servePilot } from "./pilot.ts";
+import { Setup, serveSetup } from "./setup.ts";
 
 export default defineFacet((host, self) => serveComputers(host, self, cuaDriver));
 
@@ -35,11 +36,13 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 	serveRequestTypes(self, [AllowApp, AllowSteps]);
 	servePilot(host);
 	serveWork(host, makeDriver);
+	serveSetup(host);
 	thingServer(host, ComputerKind, {
 		values: [Settings, Full],
 		implement: ({ thing, workspace, caller, self }) => {
 			const work = self.get(Work, { computer: thing });
 			const pilot = self.get(Pilot, {});
+			const setup = self.get(Setup, {});
 			// A session's id is its workspace's: no answer, no session, so a space whose live sessions get threads.
 			const access = self.get(SessionAccess, { session: sessionOf(workspace), callerKey: callerKeyOf(caller) });
 			/** The Mac shows when the run that uses it ends. */
@@ -48,6 +51,15 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 			};
 			return {
 				paused: () => work.paused,
+				setup: () => setup.now,
+				installDriver: async (_args, ctx) => {
+					if (ctx.principal?.kind !== "person") throw forbidden("skydeck: a person installs Cua Driver");
+					return setup.install(ctx);
+				},
+				allowDriver: async ({ which }, ctx) => {
+					if (ctx.principal?.kind !== "person") throw forbidden("skydeck: a person allows Cua Driver");
+					return setup.allow({ which }, ctx);
+				},
 				ask: () => work.ask,
 				apps: () => work.apps,
 				full: () => work.full,

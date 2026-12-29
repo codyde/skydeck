@@ -2,13 +2,11 @@
 // published for this version is taken (its SHA-256 is here), signed by who makes Skydeck and notarized by Apple.
 // Server code only.
 
-import { execFile } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
+import { MEANS, type Means, putApp, run } from "./get-app.ts";
 
 /** `helper/release.sh` writes these two. */
 export const HELPER = {
@@ -20,10 +18,6 @@ const urlOf = (version: string) =>
 	`https://github.com/codyde/skydeck/releases/download/helper-v${version}/Skydeck-${version}.zip`;
 /** What its signature must say. A helper someone built is theirs, and never checked against this. */
 const SIGNED = '=anchor apple generic and identifier "skydeck.helper" and certificate leaf[subject.OU] = "6NCJTNDL43"';
-const DOWNLOAD_MS = 60_000;
-const SIZE_MAX = 20 * 1024 * 1024;
-
-const run = promisify(execFile);
 
 /** A test gives a folder of its own, and connects by itself instead of the app. */
 export const TEST = process.env.SKYDECK_TEST_FOLDER;
@@ -53,61 +47,26 @@ const versionOf = async (app: string): Promise<string> =>
 	).stdout.trim();
 
 export type Wanted = { readonly version: string; readonly sha256: string };
-/** What a test puts in the network's and the signature check's place. */
-export type Means = {
-	readonly folder: string;
-	readonly get: (url: string) => Promise<Uint8Array>;
-	readonly check: (app: string) => Promise<void>;
-};
-
-const MEANS: Means = {
-	folder: FOLDER,
-	get: async (url) => {
-		const answer = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_MS) });
-		if (!answer.ok) throw new Error(`the download answered ${answer.status}`);
-		if (Number(answer.headers.get("content-length") ?? 0) > SIZE_MAX) throw new Error("the download is too large");
-		return new Uint8Array(await answer.arrayBuffer());
-	},
-	check: async (app) => {
-		await run("/usr/bin/codesign", ["--verify", "--strict", "--deep", "-R", SIGNED, app]);
-		await run("/usr/sbin/spctl", ["--assess", "--type", "execute", app]);
-	},
-};
 
 /**
  * Puts the helper this version wants in its place, unless one at least as new is there. Answers whether it did; throws
  * when there is none to get or it isn't what it should be, and then leaves what was there.
  */
-export async function installHelper(wanted: Wanted = HELPER, means: Means = MEANS): Promise<boolean> {
-	const app = join(means.folder, "Skydeck.app");
+export async function installHelper(
+	wanted: Wanted = HELPER,
+	folder: string = FOLDER,
+	means: Means = MEANS,
+): Promise<boolean> {
+	const app = join(folder, "Skydeck.app");
 	if (existsSync(app)) {
 		const has = await versionOf(app).catch(() => "0");
 		if (!older(has, wanted.version)) return false;
 	}
 	if (wanted.sha256 === "") throw new Error("no helper is published for this version");
-	const file = await means.get(urlOf(wanted.version));
-	const sum = createHash("sha256").update(file).digest("hex");
-	if (sum !== wanted.sha256) throw new Error("the download isn't the published file");
-	await mkdir(means.folder, { recursive: true, mode: 0o700 });
-	await chmod(means.folder, 0o700);
-	// In the same folder, so the last step is one rename.
-	const work = join(means.folder, `.new-${randomUUID()}`);
-	try {
-		await mkdir(work, { mode: 0o700 });
-		await writeFile(join(work, "helper.zip"), file);
-		await run("/usr/bin/ditto", ["-x", "-k", join(work, "helper.zip"), work]);
-		const made = join(work, "Skydeck.app");
-		await means.check(made);
-		if (existsSync(app)) await rename(app, join(work, "before.app"));
-		try {
-			await rename(made, app);
-		} catch (error) {
-			if (existsSync(join(work, "before.app"))) await rename(join(work, "before.app"), app);
-			throw error;
-		}
-	} finally {
-		await rm(work, { recursive: true, force: true });
-	}
+	await mkdir(folder, { recursive: true, mode: 0o700 });
+	await chmod(folder, 0o700);
+	const most = { bytes: 20 * 1024 * 1024, ms: 60_000 };
+	await putApp(app, { url: urlOf(wanted.version), sha256: wanted.sha256, signed: SIGNED, packed: "zip", most }, means);
 	return true;
 }
 
