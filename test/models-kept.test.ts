@@ -8,7 +8,7 @@ type List = ReturnType<typeof list>;
 const has = (id: string) => (models: List) => models.getModels().some((each) => each.id === id);
 
 it("asks again while the model it needs is missing, and keeps the list once it is there", async () => {
-	// A new session: its providers join one after another, each time with a new list.
+	// A new session holds its own model alone; another joins once a conversation is set to it, in a new list.
 	let now = 0;
 	let lent: List | undefined = list("big");
 	let times = 0;
@@ -25,7 +25,7 @@ it("asks again while the model it needs is missing, and keeps the list once it i
 	await kept.with(has("small"));
 	assert.equal(times, 1);
 	now += AGAIN_MS;
-	assert.ok(has("small")((await kept.with(has("small")))!), "found once it joined");
+	assert.ok(has("small")((await kept.with(has("small")))!), "found once it is there");
 	assert.equal(times, 2);
 	now += KEEP_MS - 1;
 	await kept.with(has("small"));

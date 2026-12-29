@@ -3,25 +3,17 @@
 // archived subagents. To Pi it is a subagent (its tab, its transcript, its stop), directed by the person and not by the
 // main agent.
 import { type Context, until, withTicks } from "@earendil-works/pi-roam/v1";
-import { type ConversationKey, conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
-	type ConversationId,
-	defineTask,
-	type EntryRecord,
-	LiveDoc,
-	type Models,
-} from "@earendil-works/pi-roam/v1/worker";
+	type ConversationKey,
+	conversationId,
+	conversationKey,
+	type ModelChoice,
+} from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationId, defineTask, type EntryRecord, LiveDoc } from "@earendil-works/pi-roam/v1/worker";
 import type { KnownSettings, OpenHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { LiveBriefing, LiveSummary } from "./contract.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { LAST_SESSION } from "./recaps.ts";
-
-/** What directs the Mac in a live session, fast and right enough in the cases tried; in order. None held: the main one's. */
-const DIRECTED = [
-	{ id: /^claude-sonnet-5-6$/, thinking: "low" },
-	{ id: /^claude-sonnet-5-5$/, thinking: "low" },
-	{ id: /^gpt-6\.1-terra$/, thinking: "low" },
-] as const;
 
 /** All it has: what isn't done in an app goes to the main chat (`computer_pass_on`). */
 const TOOLS = ["computer_look", "computer_act", "computer_ask_app", "computer_pass_on", "computer_send_to"];
@@ -57,7 +49,6 @@ export const Beside = defineTask<null, { phase: "done" }, null>({
 export type Beginning = {
 	readonly open: OpenHarness;
 	readonly settings: { readonly value: SessionSettings | undefined | null };
-	readonly models: Models | undefined;
 };
 
 type Watched = Parameters<typeof until<SessionSettings | undefined | null>>[0];
@@ -73,10 +64,27 @@ const user = (text: string) => ({
 	timestamp: Date.now(),
 });
 
+/** The models a live session is had with: `directed` does the work, `scout` looks ahead. */
+export type Cast = {
+	readonly directed: ModelChoice | undefined;
+	readonly scout: ModelChoice | undefined;
+	/** Resolves once the session holds `scout`. */
+	readonly held: (scout: ModelChoice) => Promise<void>;
+};
+
+const same = (a: ModelChoice | null | undefined, b: ModelChoice) => a?.provider === b.provider && a.model === b.model;
+
+/** The session's main conversation's model. */
+export const mainModel = ({ settings }: Beginning): ModelChoice | undefined => {
+	const now = known(settings.value);
+	return now.conversations.get(now.main)?.model ?? now.model ?? undefined;
+};
+
 export async function openAside(
-	{ open, settings, models }: Beginning,
+	{ open, settings }: Beginning,
 	name: string,
 	from: string,
+	{ directed, scout, held }: Cast,
 	context: Context,
 ): Promise<ConversationKey> {
 	await open.ready(context);
@@ -95,17 +103,30 @@ export async function openAside(
 		return { conversation: child.id, anchor: task };
 	}, context);
 	const key = conversationKey(conversation);
-	const model = fastest(models);
+	// A session holds only models one of its conversations was set to, and then for as long as its worker lives. So this
+	// one begins on the scout's, before it is asked anything, and goes on with the one that does the work.
+	const works = directed ?? mainModel({ open, settings });
+	const first = scout !== undefined && works !== undefined ? scout : directed;
 	try {
 		const agent = open.objects === undefined ? undefined : withTicks(open.objects.agent, "spawn");
 		if (agent === undefined) throw new Error("the session's agents may open no conversation");
 		await agent.addAgent(
-			{ conversation: key, name, tools: TOOLS, ...(model === undefined ? {} : { model }) },
+			{ conversation: key, name, tools: TOOLS, ...(first === undefined ? {} : { model: first }) },
 			context,
 		);
 	} catch (error) {
 		await open.durable.abortTask(anchor, context);
 		throw error;
+	}
+	if (first === scout && scout !== undefined && works !== undefined) {
+		await held(scout);
+		const row = open.objects === undefined ? undefined : withTicks(open.objects.agent, "configure");
+		await row?.setModel({ conversation: key, model: works }, context);
+		await until(
+			settings as Watched,
+			(now) => now?.known === true && same(now.conversations.get(key)?.model, works),
+			context,
+		);
 	}
 	// Its model and tools apply before its first request.
 	await until(settings as Watched, (now) => now?.known === true && now.conversations.get(key)?.name === name, context);
@@ -162,18 +183,6 @@ export async function closeAside(beginning: Beginning, closing: Closing, context
 	const { objects } = beginning.open;
 	const agent = objects === undefined ? undefined : withTicks(objects.agent, "archive");
 	await agent?.archiveAgent({ conversation: closing.conversation, archived: true }, context);
-}
-
-/** Whether the models hold one of those live sessions are had with. */
-export const hasDirected = (models: Models): boolean => fastest(models) !== undefined;
-
-function fastest(models: Models | undefined) {
-	const all = models?.getModels() ?? [];
-	for (const { id, thinking } of DIRECTED) {
-		const found = all.find((each) => id.test(each.id));
-		if (found !== undefined) return { provider: found.provider, model: found.id, thinking } as never;
-	}
-	return undefined;
 }
 
 /** What was said in the main chat lately, oldest first, and the last live session's summary whole: texts only. */

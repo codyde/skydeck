@@ -10,18 +10,22 @@ import {
 	type FacetHost,
 	invalid,
 	type PiRoamPrincipal,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { defineExtension, defineTask, ROOT_CONVERSATION_ID } from "@earendil-works/pi-roam/v1/worker";
 import { SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
-import { Beside, closeAside, hasDirected, openAside, placeSummary, recent } from "./aside.ts";
+import { Beside, closeAside, mainModel, openAside, placeSummary, recent } from "./aside.ts";
+import { DIRECTED, pick, SCOUTS } from "./choices.ts";
 import { Lookout } from "./lookout-contract.ts";
 import { KeptModels } from "./models-kept.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { SCOUT_PROMPT } from "./scout.ts";
 import { TITLE_PROMPT, titleOf } from "./titles.ts";
 
-/** Fast enough to keep up with speech (0.6 s measured for the first), and right on the cases tried. In order. */
-const SCOUTS = [/^claude-haiku-5-5$/, /^gpt-6-luna$/];
+/** How long a live session waits for its scout before it goes on without. */
+const HOLD_MS = 2_000;
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const THINK_MS = 2_500;
 const TITLE_MS = 15_000;
 
@@ -50,7 +54,7 @@ type AnyOf = ReturnType<ModelsNow["getModels"]>[number];
 
 const scoutOf = (models: ModelsNow | undefined): AnyOf | undefined => {
 	const all = models?.getModels() ?? [];
-	return SCOUTS.map((each) => all.find(({ id }) => each.test(id))).find((each) => each !== undefined);
+	return SCOUTS.map((each) => all.find(({ id }) => each.id.test(id))).find((each) => each !== undefined);
 };
 
 /** The cheapest there is: a name needs no more. */
@@ -92,7 +96,7 @@ const NOT_SERVER: Admission<never> = deny("skydeck: the lookout takes the server
 export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		Lookout,
-		(_params, _principal, _admitted, self) => {
+		({ session }, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const models = async (context: Context) => {
 				const open = harness.value;
@@ -119,7 +123,7 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 			const beginning = () => {
 				const open = harness.value;
 				if (open === undefined || open.closing) throw invalid("args", "skydeck: the session isn't ready");
-				return { open, settings, models: kept.last };
+				return { open, settings };
 			};
 			return {
 				warm: async () => {
@@ -128,8 +132,27 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 				},
 				terms: async () => ((await kept.with())?.getModels() ?? []).map(({ name, id }) => name || id),
 				openAside: async ({ name, about }, ctx) => {
-					await kept.with(hasDirected);
-					return openAside(beginning(), name, about, ctx);
+					const at = beginning();
+					const offered = await ctx.get(SessionModels, { workspace: session, agents: "own" });
+					const rows = await withTicks(offered, "worker")?.list({}, ctx);
+					const near = mainModel(at)?.provider;
+					const scout = pick(rows ?? [], SCOUTS, near);
+					return openAside(
+						at,
+						name,
+						about,
+						{
+							directed: pick(rows ?? [], DIRECTED, near),
+							scout: scoutOf(kept.last) === undefined ? scout : undefined,
+							held: async () => {
+								for (const by = Date.now() + HOLD_MS; Date.now() < by; await pause(40)) {
+									await kept.renew();
+									if (scoutOf(kept.last) !== undefined) return;
+								}
+							},
+						},
+						ctx,
+					);
 				},
 				recent: async (ctx) => recent(beginning(), ctx),
 				tell: async (summed, ctx) => {

@@ -1,8 +1,12 @@
 # Changelog
 
+## [0.15.2]
+
+- Acting ahead while you speak works again in new threads, and live sessions there run on the fast model again. A session holds only the models its conversations were set to, so a live session now brings both.
+
 ## [0.15.1]
 
-- Acting ahead while you speak works again in new threads: they kept the first, incomplete list of models and never found the small one. The same list chose the model of a live session.
+- A first try at acting ahead in new threads, which 0.15.2 puts right.
 - `events.log` says how long the first step and each direction took, and why the small model couldn't be asked.
 
 ## [0.15.0]

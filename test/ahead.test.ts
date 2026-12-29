@@ -1,0 +1,74 @@
+// Acting ahead in a thread just made, on a whole Pi: its worker holds only the models its conversations were set to, so
+// a live session has to bring the small one that looks ahead, and still do its work with the other.
+import assert from "node:assert/strict";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { connect } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { owner, TEST_MODEL_PROVIDER, testModelProvider, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { ComputerKind } from "../contract.ts";
+import { helper, waitFor } from "./mac.ts";
+import { openThing } from "./open-thing.ts";
+import { pluginCopy } from "./plugin-copy.ts";
+
+process.env.SKYDECK_TEST_DIRECTED = "faux-1";
+process.env.SKYDECK_TEST_SCOUT = "faux-thinking";
+const ROOT = await pluginCopy();
+
+it("has the small model that looks ahead in a session just made", async (t) => {
+	const folder = await mkdtemp(join(tmpdir(), "sky-"));
+	process.env.SKYDECK_TEST_FOLDER = folder;
+	process.env.SKYDECK_TEST_DRIVER = fileURLToPath(new URL("fake-cua.mjs", import.meta.url));
+	const server = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
+	t.after(async () => {
+		await server.close(context);
+		await rm(folder, { recursive: true, force: true });
+	});
+	const person = await owner(server, context);
+	const { workspace, computer } = await server.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const pi = await things.pi({}, ctx);
+		const by = { kind: "person", person: person.person } as const;
+		const provider = await testModelProvider(server, { workspace: pi, by: person }, ctx);
+		// Its own model is the one that works: the small one is on offer, and nothing uses it yet.
+		const model = { provider, model: "faux-1" as never, thinking: "off" as const };
+		const made = await makeWorkspace(
+			things,
+			SessionWorkspace,
+			{ workspace: pi, name: "New", input: { model }, by },
+			ctx,
+		);
+		const args = { workspace: made.workspace, name: "Mac", input: {}, by };
+		return { workspace: made.workspace, computer: (await makeThing(things, ComputerKind, args, ctx)).thing };
+	}, context);
+	const as = <T>(work: Parameters<typeof server.host.root<T>>[0]) =>
+		server.host.root(work, context, { principal: person });
+	await as(async (ctx) => {
+		const at = await openThing(workspace, computer, ctx);
+		await at.addApp!({ app: "Notes" }, ctx);
+		await at.setVoice!({ voice: true }, ctx);
+	});
+	const mac = helper(connect(join(folder, (await readdir(folder)).find((each) => each.endsWith(".sock"))!)));
+	mac.say({ type: "ready", missing: "" });
+	mac.say({ type: "listening" });
+	mac.say({ type: "live", on: true });
+	mac.say({ type: "heard", text: "open notes" });
+	mac.say({ type: "heard", text: "open notes and" });
+	const events = () => readFile(join(folder, "events.log"), "utf8").catch(() => "");
+	await waitFor(async () => (/live conversation opened/.test(await events()) ? true : undefined));
+	let words = "open notes and show me the";
+	const said = await waitFor(async () => {
+		words += " list";
+		mac.say({ type: "heard", text: words });
+		const log = await events();
+		return /the scout (waits|names)/.test(log) ? log : undefined;
+	}).catch(async () => events());
+	assert.match(said, /the scout waits/, said);
+	mac.say({ type: "said", text: "open notes and show me the list" });
+	await waitFor(async () => (/done [\d.]+ s after they finished/.test(await events()) ? true : undefined));
+});

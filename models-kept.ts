@@ -1,6 +1,6 @@
-// The session's models as last lent, asked for again when they may have changed. Pi makes a new list each time a model
-// provider joins, and a session just made gets them one after another: a list kept from its first moment lacks most of
-// them for good. Pure, but for the clock it is given.
+// The session's models as last lent, asked for again when they may have changed: Pi makes a new list each time. A
+// session holds only the models its conversations were set to (`aside.ts` sees to the scout's), so one it lacks now may
+// be there a moment later. Pure, but for the clock it is given.
 
 type Listed = { getModels(): readonly { readonly id: string }[] };
 
