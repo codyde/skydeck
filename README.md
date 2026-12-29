@@ -9,7 +9,7 @@ Beta, for macOS 14 or later and Pi Roam 1.12 or later. It uses [Cua Driver](http
 ## Set up
 
 1. **The plugin.** In Pi, open the Plugins page, choose **Add plugin** and enter `git:github.com/codyde/skydeck`.
-2. **A Computer.** In a session, **+ New**, then **Computer**. Under **Get this Mac ready** it installs Cua Driver and takes you to its two switches in System Settings, Accessibility and Screen Recording.
+2. **A Computer.** In the sidebar, the **⋯** beside **+ New**, then **New Computer**. Made there, every chat in your Pi may use it; for one chat only, use that chat's own ⋯, then **New…** and **Computer**. Under **Get this Mac ready** it installs Cua Driver and takes you to its two switches in System Settings, Accessibility and Screen Recording.
 3. **Your apps.** Allow the ones it may use, or let the agent ask. Typed requests work from here.
 4. **Voice**, if you want it. Press **Turn on voice** in the Computer and allow the microphone and speech recognition. The first time, it downloads Skydeck's small Mac app (signed, and notarized by Apple) to `~/Library/Application Support/Skydeck/`.
 5. **Set up the Skydeck space** in the Computer, if you want each live session in a thread of its own.
@@ -32,7 +32,7 @@ Tap ⌃⌥Space for a live session: the microphone stays open and each thing sai
 
 ## What it adds
 
-- **Computer** (kind `skydeck.computer`): made with **+ New** or by an agent (`skydeck__computer__make`), by someone who may use This device. Its live view shows the last picture, Stop, the allowed apps, what needs approval and the activity.
+- **Computer** (kind `skydeck.computer`): made with **New Computer** (the sidebar's ⋯) or by an agent (`skydeck__computer__make`), by someone who may use This device. Its live view shows the last picture, Stop, the allowed apps, what needs approval and the activity.
 - **Three agent tools**, given directly to the model while its session has a computer: `computer_look`, `computer_act` (up to 20 steps, answers with what changed) and `computer_ask_app`. A vision model works best; a text-only one gets the window's controls as text.
 
 ## Rules, kept on the server

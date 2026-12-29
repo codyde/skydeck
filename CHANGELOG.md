@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.11.1]
+
+- **New Computer** in the sidebar's ⋯, beside **+ New**: one click makes it and opens it. The README said the wrong place.
+
 ## [0.11.0]
 
 - **Get this Mac ready**, in the Computer: installs Cua Driver (the release Skydeck was built with, checked against its checksum, Cua's signature and Apple's notarization), opens the right page of System Settings for each switch, and ticks itself off.

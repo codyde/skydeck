@@ -60,3 +60,42 @@ it("stops, resumes, and keeps what needs a yes", async (t) => {
 	const folder = process.env.SKYDECK_SHOTS;
 	if (folder !== undefined) await page.browser.screenshot(join(folder, "view.png"));
 });
+
+it("is found by a person: New Computer beside New, and its live view opens", async (t) => {
+	const viewport = { width: 1100, height: 800, phone: false };
+	const page = await openPage({ plugins: [ROOT], as: owner, viewport }, context);
+	t.after(() => page.close(context));
+	const path = await page.server.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const pi = await things.pi({}, ctx);
+		const by = { kind: "person", person: page.as.person } as const;
+		const { thing } = await makeThing(things, ComputerKind, { workspace: pi, name: "First", input: {}, by }, ctx);
+		return `/w/${pi}/t/${thing}`;
+	}, context);
+	await page.open(path);
+	const shot = async (name: string) => {
+		const folder = process.env.SKYDECK_SHOTS;
+		if (folder !== undefined) await page.browser.screenshot(join(folder, `${name}.png`));
+	};
+	await page.browser.wait('document.querySelector("[data-coding-new-more]") !== null');
+	await page.browser.click("[data-coding-new-more]");
+	// The whole list has it too.
+	await page.browser.wait(`document.querySelector('[data-coding-new-entry="any"]') !== null`);
+	await page.browser.click('[data-coding-new-entry="any"]');
+	await page.browser.wait(
+		`[...document.querySelectorAll('[role="dialog"] *')].some((each) => each.textContent.trim() === "Computer")`,
+	);
+	await shot("any");
+	await page.open(path);
+	await page.browser.wait('document.querySelector("[data-coding-new-more]") !== null');
+	await page.browser.click("[data-coding-new-more]");
+	const entry = '[data-coding-new-entry="skydeck.computer"]';
+	await page.browser.wait(`document.querySelector('${entry}')?.textContent.includes("New Computer")`);
+	await shot("menu");
+	await page.browser.click(entry);
+	await page.browser.wait(
+		`location.pathname.includes("/t/") && !location.pathname.endsWith("${path.split("/").pop()}")`,
+	);
+	await page.browser.wait('document.querySelector("[data-skydeck-stop]") !== null');
+	await shot("made");
+});
