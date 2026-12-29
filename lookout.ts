@@ -135,7 +135,7 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 					const at = beginning();
 					const offered = await ctx.get(SessionModels, { workspace: session, agents: "own" });
 					const rows = await withTicks(offered, "worker")?.list({}, ctx);
-					const near = mainModel(at)?.provider;
+					const near = (await mainModel(at, ctx))?.provider;
 					const scout = pick(rows ?? [], SCOUTS, near);
 					return openAside(
 						at,

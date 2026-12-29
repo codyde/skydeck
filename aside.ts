@@ -74,8 +74,10 @@ export type Cast = {
 
 const same = (a: ModelChoice | null | undefined, b: ModelChoice) => a?.provider === b.provider && a.model === b.model;
 
-/** The session's main conversation's model. */
-export const mainModel = ({ settings }: Beginning): ModelChoice | undefined => {
+/** The session's main conversation's model, once its settings are there: one just made has none for a moment. */
+export const mainModel = async ({ open, settings }: Beginning, context: Context): Promise<ModelChoice | undefined> => {
+	await open.ready(context);
+	await until(settings as Watched, (now) => now?.known === true, context);
 	const now = known(settings.value);
 	return now.conversations.get(now.main)?.model ?? now.model ?? undefined;
 };
@@ -105,7 +107,7 @@ export async function openAside(
 	const key = conversationKey(conversation);
 	// A session holds only models one of its conversations was set to, and then for as long as its worker lives. So this
 	// one begins on the scout's, before it is asked anything, and goes on with the one that does the work.
-	const works = directed ?? mainModel({ open, settings });
+	const works = directed ?? (await mainModel({ open, settings }, context));
 	const first = scout !== undefined && works !== undefined ? scout : directed;
 	try {
 		const agent = open.objects === undefined ? undefined : withTicks(open.objects.agent, "spawn");

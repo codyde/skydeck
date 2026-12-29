@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.15.3]
+
+- A live session in a thread just made waits for its settings, and opens.
+
 ## [0.15.2]
 
 - Acting ahead while you speak works again in new threads, and live sessions there run on the fast model again. A session holds only the models its conversations were set to, so a live session now brings both.
