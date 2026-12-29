@@ -2,7 +2,14 @@
 import { defineFacet, Pi, Translations } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { ComputerIcon, Recommended, requestForm, thingPage, workspaceView } from "@earendil-works/pi-roam/v1/web";
+import {
+	ComputerIcon,
+	Recommended,
+	requestForm,
+	thingPage,
+	workspacePage,
+	workspaceView,
+} from "@earendil-works/pi-roam/v1/web";
 import { CodingRailRows } from "@earendil-works/pi-roam/v1/web/coding";
 import { composerPart, entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { COMPUTER_READ, ComputerScreen, SpokenBody } from "./computer-view.tsx";
@@ -14,6 +21,7 @@ import {
 	HomeView,
 	LiveBriefing,
 	LiveSummary,
+	Space,
 	Spoken,
 } from "./contract.ts";
 import { GoLive } from "./go-live.tsx";
@@ -21,7 +29,7 @@ import { SkydeckHome } from "./home.tsx";
 import { LiveBriefingLine, LiveSummaryCard } from "./live-card.tsx";
 import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
-import { ProjectIcon } from "./space-icon.tsx";
+import { ProjectIcon, SpaceIcon } from "./space-icon.tsx";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, ComputerKind, {
@@ -41,12 +49,13 @@ export default defineFacet((_host, self) => {
 		id: HomeView,
 		title: messages.message("home"),
 		component: SkydeckHome,
-		kinds: [Project],
+		kinds: [Project, Space],
 	});
+	workspacePage(self, Space, { title: messages.message("home"), icon: SpaceIcon, views: [{ id: HomeView }] });
 	self.contribute(CodingRailRows, [{ kind: Project.name, icon: ProjectIcon }]);
-	// "New Computer" in the sidebar's ⋯, and first in a chat's New…: the way in for someone who just installed this.
+	// "New Skydeck" in the sidebar's ⋯, and a Computer first in a chat's New…: the way in for someone who just installed this.
 	self.contribute(Recommended, [
-		{ place: Pi, kinds: [ComputerKind] },
+		{ place: Pi, kinds: [Space] },
 		{ place: SessionWorkspace, kinds: [ComputerKind] },
 	]);
 	// What was said on the Mac, as the person's message.

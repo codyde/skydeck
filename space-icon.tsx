@@ -1,5 +1,7 @@
 // The Skydeck space's icon in Pi's sidebar: a window with the ring Skydeck draws on the Mac, blue while a live session
-// runs. Pi asks for one icon for all projects, so every other project gets its folder here, as Pi draws it.
+// runs. A space from
+// before 0.13 is a project, and Pi asks for one icon for all projects: every other one gets its folder here, as Pi
+// draws it.
 import { FolderIcon, FolderOpenIcon, useHeld, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import type { ComponentProps } from "react";
@@ -28,7 +30,7 @@ export function ProjectIcon({ row }: { readonly row: Row }) {
 	);
 }
 
-function SpaceIcon() {
+export function SpaceIcon() {
 	const voice = useHeld(VoicePage, NOWHERE, LIVE);
 	const live = voice.kind === "ready" && voice.held.data.live;
 	return (

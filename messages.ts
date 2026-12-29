@@ -82,6 +82,8 @@ export const messages = skydeckPlugin.messages({
 		space: "Its own space",
 		spaceOffer:
 			"Give live sessions a place of their own: a Skydeck space at the top of your Pi, where each one gets a thread named after what you did. This moves the voice, the allowed apps and full control there. In this chat the agent goes back to asking.",
+		spaceOfferShared:
+			"Give live sessions a place of their own: a Skydeck space, with a page that shows what each one got done. This moves the voice, the allowed apps and full control there. Here the agents go back to asking.",
 		spaceSetUp: "Set up the Skydeck space",
 		spaceHere:
 			"Each live session gets a thread in this space. Within ten minutes of the last one it goes on in the same thread; say “new live session” to start another.",

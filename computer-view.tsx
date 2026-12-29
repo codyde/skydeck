@@ -1,7 +1,15 @@
 // A computer's live view: Stop always at the top, what the agent last saw with a dot where it last clicked, the allowed
 // apps, what needs a yes, and what it did.
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
-import { ErrorLine, navigate, type ThingViewProps, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { Pi } from "@earendil-works/pi-roam/v1";
+import {
+	ErrorLine,
+	navigate,
+	type ThingViewProps,
+	useAction,
+	useMessages,
+	useWorkspace,
+} from "@earendil-works/pi-roam/v1/web";
 import { type CSSProperties, useState } from "react";
 import type { Ask, ComputerKind, SetupState, Switch } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -19,6 +27,7 @@ export const COMPUTER_READ = [
 	"setup",
 ] as const;
 
+const INFO = ["info"] as const;
 const ASKS: readonly Ask[] = ["risky", "every", "never"];
 
 const PAGE: CSSProperties = { height: "100%", overflow: "auto", padding: 16, boxSizing: "border-box" };
@@ -37,9 +46,12 @@ const DOT: CSSProperties = {
 	pointerEvents: "none",
 };
 
-export function ComputerScreen({ held }: ThingViewProps<typeof ComputerKind, typeof COMPUTER_READ>) {
+export function ComputerScreen({ held, workspace }: ThingViewProps<typeof ComputerKind, typeof COMPUTER_READ>) {
 	const { paused, ask, apps, shot, activity, full, voice, voiceNote, place, setup } = held.data;
 	const { control, edit } = held.can;
+	// In Pi itself every chat has it, and its live sessions have no place of their own yet.
+	const at = useWorkspace(workspace, INFO);
+	const shared = at.kind === "ready" && at.held.data.info.kind === Pi.name;
 	// Stop has its own action: nothing else under way ever holds it back.
 	const stopping = useAction(held);
 	const editing = useAction(held);
@@ -95,13 +107,13 @@ export function ComputerScreen({ held }: ThingViewProps<typeof ComputerKind, typ
 						</div>
 					</Stack>
 				)}
-				{place === "space" ? (
+				{place === "space" && !shared ? (
 					<Text>{t("spaceHere")}</Text>
 				) : (
 					edit !== undefined && (
 						<Stack gap="xSmall">
 							<strong>{t("space")}</strong>
-							<Text>{t("spaceOffer")}</Text>
+							<Text>{t(place === "space" ? "spaceOfferShared" : "spaceOffer")}</Text>
 							<div style={ROW}>
 								<Button data-skydeck-space hierarchy="secondary" pending={editing.pending} onClick={setUp}>
 									{t("spaceSetUp")}

@@ -21,14 +21,14 @@ You need a Mac with macOS 14 or later, Pi Roam 1.12 or later, and a model connec
 
 ### 2. Get your Mac ready
 
-1. Point at **+ New** at the top of the sidebar, click the **⋯** on its right, and choose **New Computer**.
+1. Point at **+ New** at the top of the sidebar, click the **⋯** on its right, and choose **New Skydeck**. It opens on its own page.
 2. Follow **Get this Mac ready**. It installs Cua Driver, the app that does the seeing and clicking, and opens the two settings to turn on for it: Accessibility and Screen Recording. Each step ticks itself off.
 
-![New Computer in the sidebar's menu, and the Get this Mac ready list](docs/images/new-computer.png)
+![New Skydeck in the sidebar's menu, and the Get this Mac ready list](docs/images/new-skydeck.png)
 
 ### 3. Try it
 
-Start a chat and ask for something small:
+On the Skydeck page, click **Type instead** and ask for something small:
 
 > Open Calculator and work out 18% of 64.
 
@@ -36,7 +36,7 @@ The agent asks before it uses an app for the first time. Say yes, and watch it w
 
 ### 4. Talk to it (optional)
 
-1. In your Computer, click **Turn on voice**. Allow the microphone and speech recognition when macOS asks.
+1. On the Skydeck page, click **Turn on voice**. Allow the microphone and speech recognition when macOS asks.
 2. Tap **⌃⌥Space** (Control, Option and Space), say what you want, and keep going. Tap it again when you're done.
 
 ## Everyday use
@@ -45,12 +45,12 @@ The agent asks before it uses an app for the first time. Say yes, and watch it w
 | --- | --- |
 | Start or end a live session | Tap ⌃⌥Space |
 | Say just one thing | Hold ⌃⌥Space while you talk |
-| Stop everything | Press Esc twice, or click **Stop** in the Computer |
+| Stop everything | Press Esc twice, or click **Stop** in **Computer settings** |
 | Talk about the chat you have open | Click **Go live here** beside Send |
-| Choose the apps it may use | **Allowed apps** in the Computer |
-| Choose when it asks you | **Ask me before** in the Computer |
+| Choose the apps it may use | **Allowed apps** in **Computer settings** |
+| Choose when it asks you | **Ask me before** in **Computer settings** |
 
-There is more in the [guide](docs/guide.md): live sessions, a Computer for one chat only, and words it keeps hearing wrong.
+**Computer settings** is at the bottom of the Skydeck page. There is more in the [guide](docs/guide.md): live sessions, a Computer for one chat only, and words it keeps hearing wrong.
 
 ## Before you rely on it
 

@@ -296,6 +296,17 @@ export const ComputerKind = ComputerKindV5.evolve((e) =>
 	}),
 );
 
+/**
+ * A Skydeck space: a Computer, and a thread for each live session had with it. Ones from before 0.13 are projects that
+ * open with `HomeView`, and go on as they are.
+ */
+export const Space = skydeckPlugin.workspace("space", {
+	leaf: false,
+	make: { atLeast: editor, for: "people" },
+	input: obj({}),
+	showsThings: true,
+});
+
 /** The Skydeck space's own page. */
 export const HomeView = skydeckPlugin.view("home");
 

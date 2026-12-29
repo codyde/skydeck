@@ -20,7 +20,7 @@ Each live session gets its own thread, named after what you did. Start another w
 
 The Skydeck space opens on its own page: how to start talking, what each session got done, and the last window the agent saw. To type instead, click **Type instead**.
 
-If your Computer belongs to one chat, live sessions stay with that chat. **Set up the Skydeck space** in the Computer gives them threads of their own, and moves the voice, the allowed apps and full control there.
+A Computer that belongs to one chat keeps its live sessions in that chat. **Set up the Skydeck space** in the Computer gives them threads of their own, and moves the voice, the allowed apps and full control there.
 
 ### With a chat
 
@@ -29,13 +29,14 @@ If your Computer belongs to one chat, live sessions stay with that chat. **Set u
 
 ## Which chats can use your Mac
 
-A Computer made with **New Computer** in the sidebar is shared: every chat in your Pi can use it, with the same allowed apps.
+Chats inside your **Skydeck** space can. They share its allowed apps. Other chats can't, unless you give them a Computer of their own.
 
-To give one chat a Computer of its own, open the chat, click the **+** beside its **Chat** tab, then **New…** and **Computer**. You can also ask the chat's agent to make one.
+- **For one chat:** open it, click the **+** beside its **Chat** tab, then **New…** and **Computer**. You can also ask the chat's agent to make one.
+- **For every chat:** click the **⋯** beside **+ New**, then **New thing…** and **Computer**.
 
 ## What it may do
 
-These are in the Computer:
+These are in **Computer settings**, at the bottom of the Skydeck page:
 
 - **Allowed apps**: the apps it may see and use. The agent can ask you to add one.
 - **Ask me before**: risky steps (the default), every step, or nothing.
@@ -55,7 +56,7 @@ Put names it keeps getting wrong in `~/Library/Application Support/Skydeck/words
 
 **Remove:**
 
-1. Turn off voice in the Computer.
+1. Turn off voice in **Computer settings**.
 2. Open **Plugins**, open Skydeck, and choose **Remove**.
 3. Delete `~/Library/Application Support/Skydeck`.
 4. If nothing else uses Cua Driver, remove it with [Cua's instructions](https://github.com/trycua/cua).

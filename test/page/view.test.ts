@@ -53,15 +53,13 @@ it("stops, resumes, and keeps what needs a yes", async (t) => {
 	await page.browser.wait(`${button("Every step")}.getAttribute("aria-pressed") === "true"`);
 	await page.browser.click("[data-skydeck-full]");
 	await page.browser.wait(`document.querySelector('[data-skydeck-full="on"]') !== null`);
-	// Made in Pi, not in a chat: it is a space's computer, and offers no other.
-	await page.browser.wait(
-		`document.querySelector("[data-skydeck]").textContent.includes("Each live session gets a thread")`,
-	);
+	// Shared by every chat: it offers the space, with its page.
+	await page.browser.wait('document.querySelector("[data-skydeck-space]") !== null');
 	const folder = process.env.SKYDECK_SHOTS;
 	if (folder !== undefined) await page.browser.screenshot(join(folder, "view.png"));
 });
 
-it("is found by a person: New Computer beside New, and its live view opens", async (t) => {
+it("can be made to share with every chat, from the whole list", async (t) => {
 	const viewport = { width: 1100, height: 800, phone: false };
 	const page = await openPage({ plugins: [ROOT], as: owner, viewport }, context);
 	t.after(() => page.close(context));
@@ -86,16 +84,4 @@ it("is found by a person: New Computer beside New, and its live view opens", asy
 		`[...document.querySelectorAll('[role="dialog"] *')].some((each) => each.textContent.trim() === "Computer")`,
 	);
 	await shot("any");
-	await page.open(path);
-	await page.browser.wait('document.querySelector("[data-coding-new-more]") !== null');
-	await page.browser.click("[data-coding-new-more]");
-	const entry = '[data-coding-new-entry="skydeck.computer"]';
-	await page.browser.wait(`document.querySelector('${entry}')?.textContent.includes("New Computer")`);
-	await shot("menu");
-	await page.browser.click(entry);
-	await page.browser.wait(
-		`location.pathname.includes("/t/") && !location.pathname.endsWith("${path.split("/").pop()}")`,
-	);
-	await page.browser.wait('document.querySelector("[data-skydeck-stop]") !== null');
-	await shot("made");
 });

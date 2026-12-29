@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, ThingsList, until, Workspace } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { openPage, owner } from "@earendil-works/pi-roam/v1/testing";
 import { ComputerKind } from "../../contract.ts";
@@ -35,15 +35,38 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	t.after(() => page.close(context));
 	const by = { kind: "person", person: page.as.person } as const;
 	const { host } = page.server;
-	const { pi, first } = await host.root(async (ctx) => {
+	// Made as a person makes it: New Skydeck, one click, from any page with the sidebar.
+	const { pi, path } = await host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const top = await things.pi({}, ctx);
-		const { thing } = await makeThing(things, ComputerKind, { workspace: top, name: "Mac", input: {}, by }, ctx);
-		return { pi: top, first: thing };
+		const { workspace } = await makeWorkspace(
+			things,
+			SessionWorkspace,
+			{ workspace: top, name: "A chat", input: {}, by },
+			ctx,
+		);
+		return { pi: top, path: `/w/${top}/${workspace}` };
 	}, context);
-	const space = (await host.root(async (ctx) => (await openThing(pi, first, ctx)).setUpSpace!({}, ctx), context, {
+	await page.open(path);
+	await page.browser.wait('document.querySelector("[data-coding-new-more]") !== null');
+	await page.browser.click("[data-coding-new-more]");
+	const entry = '[data-coding-new-entry="skydeck.space"]';
+	await page.browser.wait(`document.querySelector('${entry}')?.textContent.includes("New Skydeck")`);
+	await page.browser.click(entry);
+	await new Promise((resolve) => setTimeout(resolve, 1500));
+	if (process.env.SKYDECK_SHOTS !== undefined)
+		await page.browser.screenshot(join(process.env.SKYDECK_SHOTS, "made.png"));
+	await page.browser.wait(`document.querySelector("[data-skydeck-home]")?.textContent.includes("Voice is off")`);
+	const { space, computer } = await host.root(async (ctx) => {
+		const { workspaces } = { workspaces: await (await ctx.get(Workspace, { workspace: pi })).children };
+		const { rows } = await until(workspaces, (each) => each.rows.some(({ name }) => name === "Skydeck"), ctx);
+		const at = rows.find(({ name }) => name === "Skydeck")!.workspace;
+		const list = await ctx.get(ThingsList, { workspace: at, kind: ComputerKind.name, from: "here" });
+		return { space: at, computer: (await until(list.list, (each) => each.rows.length > 0, ctx)).rows[0]!.thing };
+	}, context);
+	await host.root(async (ctx) => (await openThing(space, computer, ctx)).setVoice!({ voice: true }, ctx), context, {
 		principal: page.as,
-	})) as WorkspaceId;
+	});
 	const shot = async (name: string) => {
 		const folder = process.env.SKYDECK_SHOTS;
 		if (folder !== undefined) await page.browser.screenshot(join(folder, `${name}.png`));
@@ -84,7 +107,6 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	await folder(false);
 	await host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
-		const { ThingsList, until } = await import("@earendil-works/pi-roam/v1");
 		const list = await ctx.get(ThingsList, { workspace: space, kind: ComputerKind.name, from: "here" });
 		const { rows } = await until(list.list, (each) => each.rows.length > 0, ctx);
 		const work = await ctx.get(Work, { computer: rows[0]!.thing as never });
@@ -125,6 +147,15 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	await shot("home-live");
 	say({ type: "live", on: false });
 	await reads("and say what you want done");
+	// Typing starts a session here, in Pi's own composer, on this Mac.
+	await page.browser.click("[data-skydeck-home-type]");
+	await page.browser.wait(
+		`document.querySelector("[data-coding-start]") !== null && location.pathname.includes("~new/${space}")`,
+	);
+	await new Promise((resolve) => setTimeout(resolve, 800));
+	await shot("type");
+	await page.open(`/w/${pi}/${space}`);
+	await page.browser.wait('document.querySelector("[data-skydeck-home-session]") !== null');
 	await page.browser.click("[data-skydeck-home-session]");
 	await page.browser.wait('document.querySelector("[data-skydeck-home]") === null');
 });

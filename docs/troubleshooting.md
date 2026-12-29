@@ -1,8 +1,8 @@
 # Troubleshooting
 
-## I can't find New Computer
+## I can't find New Skydeck
 
-It is in the **⋯** menu beside **+ New**, not under **+ New** itself. If it isn't there, reload Pi. Then check that Skydeck is listed and on under **Plugins**, and that it is version 0.11.1 or later.
+It is in the **⋯** menu beside **+ New**, not under **+ New** itself. If it isn't there, reload Pi. Then check that Skydeck is listed and on under **Plugins**, and that it is version 0.13.0 or later.
 
 ## Get this Mac ready
 
@@ -10,7 +10,7 @@ It is in the **⋯** menu beside **+ New**, not under **+ New** itself. If it is
 
 **A setting is on, but its step doesn't tick off.** Give it a few seconds. If macOS asks to quit and reopen Cua Driver, accept. If it still doesn't, turn Cua Driver off and on again in that setting.
 
-**Cua Driver isn't in the settings list.** Click **Open settings** again in the Computer. That makes Cua Driver ask macOS, which adds it to the list.
+**Cua Driver isn't in the settings list.** Click **Open settings** again under **Get this Mac ready**. That makes Cua Driver ask macOS, which adds it to the list.
 
 ## The agent doesn't use my apps
 
@@ -19,11 +19,13 @@ It is in the **⋯** menu beside **+ New**, not under **+ New** itself. If it is
 - Password managers, System Settings, Keychain Access and Pi can't be allowed.
 - If it often clicks the wrong thing, try a model that can see pictures.
 
+**A chat says it can't use apps.** Only chats inside the Skydeck space can, unless you gave that chat its own Computer. See [which chats can use your Mac](guide.md#which-chats-can-use-your-mac).
+
 ## Voice
 
 **Turn on voice fails.** It downloads a small Mac app the first time, so check your connection. You can also [build it yourself](developing.md#the-mac-app).
 
-**⌃⌥Space does nothing.** Check that voice is on in the Computer, and that no other app uses the same shortcut. Voice works on the Mac that Pi runs on, not on one you open Pi from.
+**⌃⌥Space does nothing.** Check that voice is on in **Computer settings**, and that no other app uses the same shortcut. Voice works on the Mac that Pi runs on, not on one you open Pi from.
 
 **It doesn't hear me.** In System Settings, under Privacy & Security, allow Skydeck for Microphone and for Speech Recognition. Check that the right microphone is chosen under Sound.
 

@@ -28,6 +28,7 @@ import { Full, Recaps, Settings, serveWork, Work } from "./live.ts";
 import { messages } from "./messages.ts";
 import { Pilot, servePilot } from "./pilot.ts";
 import { Setup, serveSetup } from "./setup.ts";
+import { serveSpace } from "./space.ts";
 
 export default defineFacet((host, self) => serveComputers(host, self, cuaDriver));
 
@@ -37,6 +38,7 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 	servePilot(host);
 	serveWork(host, makeDriver);
 	serveSetup(host);
+	serveSpace(host);
 	thingServer(host, ComputerKind, {
 		values: [Settings, Full, Recaps],
 		implement: ({ thing, workspace, caller, self }) => {

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.13.0]
+
+- **New Skydeck** in the sidebar's ⋯ makes the whole space in one click: its page, its Computer and its threads. It replaces **New Computer** there; a Computer for one chat is made in that chat, as before.
+- A shared Computer offers **Set up the Skydeck space** too.
+- Setting up the space before voice was ever on no longer leaves it at "Starting on your Mac…".
+
 ## [0.12.0]
 
 - The Skydeck space has a page of its own: how to start talking, what each session got done, and the last window seen, with the blue ring from the Mac. A space made before gets it too, once; **Opens with** in its Settings changes it.

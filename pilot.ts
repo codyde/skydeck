@@ -29,8 +29,8 @@ import {
 	contribute,
 	deny,
 	type FacetHost,
-	type FolderPath,
 	forbidden,
+	idOf,
 	int,
 	invalid,
 	method,
@@ -44,32 +44,27 @@ import {
 	type Static,
 	sessionOf,
 	str,
+	ThingsList,
 	union,
 	until,
 	Workspace,
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
-	makeThing,
 	makeWorkspace,
-	OneThing,
 	ServerRuntime,
 	SessionAccess,
 	serveSelections,
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
-import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { type Ahead, ComputerId, ComputerKind, HomeView, SpaceSessions, Spoken, VoicePage } from "./contract.ts";
+import { type Ahead, ComputerId, ComputerKind, HomeView, Space, SpaceSessions, Spoken, VoicePage } from "./contract.ts";
 import { APP, FOLDER, haveHelper, helperInstalled, TEST } from "./helper-app.ts";
 import { type HudMessage, hud } from "./hud.ts";
 import { Work } from "./live.ts";
 import { Lookout } from "./lookout-contract.ts";
-import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { firstLine, lastRecap } from "./recaps.ts";
 import { appSaid, mayOpen, scoutAsk, scoutStep, siteSaid } from "./scout.ts";
@@ -1162,28 +1157,15 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				const things = await ctx.get(Things, {});
 				const pi = await things.pi({}, ctx);
 				const by = { kind: "person", person } as const;
-				// Only who may use this Mac in all of Pi: what is made there reaches every thread below it.
-				const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
-				const answer = device === "" ? undefined : await machineAnswer(things, pi, device, by, ctx);
-				if (!machineAvailable(by, answer)) {
-					throw forbidden("skydeck: no use of This device", { message: messages.message("needsDevice") });
-				}
-				const folder = join(FOLDER, "Threads");
-				mkdirSync(folder, { recursive: true, mode: 0o700 });
-				const input = { folder: folder as FolderPath };
 				const { workspace: space } = await makeWorkspace(
 					things,
-					Project,
-					{ workspace: pi, name: "Skydeck", input, by },
+					Space,
+					{ workspace: pi, name: "Skydeck", input: {}, by },
 					ctx,
 				);
-				const { thing } = await makeThing(
-					things,
-					ComputerKind,
-					{ workspace: space, name: "Computer", input: {}, by },
-					ctx,
-				);
-				const computer = thing as Voice["computer"];
+				const list = await ctx.get(ThingsList, { workspace: space, kind: ComputerKind.name, from: "here" });
+				const { rows } = await until(list.list, (each) => each.rows.length > 0, ctx);
+				const computer = idOf(ComputerKind, rows[0]!)!;
 				const [old, own] = [await ctx.get(Work, { computer: from }), await ctx.get(Work, { computer })];
 				await own.setAsk({ ask: old.ask.value }, ctx);
 				for (const { bundle } of old.apps.value) await own.addApp({ app: bundle }, ctx).catch(() => undefined);
@@ -1191,12 +1173,14 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					await own.setFull({ full: true }, ctx);
 					await old.setFull({ full: false }, ctx);
 				}
-				await opensHome(space, ctx);
-				await listen();
-				const next: Voice = { computer, person, name, space, home: true };
-				voice.set(next);
-				keep(computer);
-				writeFileSync(paths().kept, JSON.stringify(next), { mode: 0o600 });
+				// The voice goes along when it is this computer's; else it is turned on there, which gets the Mac's app first.
+				const now = voice.value;
+				if (now !== null && now.computer === from) {
+					const next: Voice = { computer, person, name, space, home: true };
+					voice.set(next);
+					keep(computer);
+					writeFileSync(paths().kept, JSON.stringify(next), { mode: 0o600 });
+				}
 				log("space set up");
 				return space;
 			},
