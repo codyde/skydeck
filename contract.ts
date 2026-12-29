@@ -290,10 +290,58 @@ const ComputerKindV5 = ComputerKindV4.evolve((e) =>
 );
 
 /** Version 6: what came of the live sessions, for the space's page. */
-export const ComputerKind = ComputerKindV5.evolve((e) =>
+const ComputerKindV6 = ComputerKindV5.evolve((e) =>
 	e.addState("recaps", arr(Recap)).changeTick("read", {
 		gives: ["paused", "ask", "apps", "shot", "activity", "full", "voice", "voiceNote", "place", "setup", "recaps"],
 	}),
+);
+
+/** How the person likes something, in their words: when, and whether they said it or wrote it on the page. */
+export const Preference = obj({ id: str(), text: str({ max: 300 }), at: num(), how: oneOf("said", "written") });
+export type Preference = Static<typeof Preference>;
+const Remember = obj({ add: opt(str({ min: 1, max: 300 })), remove: opt(arr(int({ min: 1 }), { max: 50 })) });
+
+/** Version 7: what the person told it to remember. Theirs to add to and clear; agents only at their word. */
+export const ComputerKind = ComputerKindV6.evolve((e) =>
+	e
+		.addState("preferences", arr(Preference))
+		.addMethod("remember", Remember, obj({ count: int() }))
+		.addMethod("addPreference", obj({ text: str({ min: 1, max: 300 }) }), nul())
+		.addMethod("dropPreferences", obj({ ids: arr(str(), { max: 200 }) }), nul())
+		.changeTick("read", {
+			gives: [
+				"paused",
+				"ask",
+				"apps",
+				"shot",
+				"activity",
+				"full",
+				"voice",
+				"voiceNote",
+				"place",
+				"setup",
+				"recaps",
+				"preferences",
+			],
+		})
+		.changeTick("use", {
+			gives: ["read", "see", "plan", "run", "findApp", "approve", "grantApp", "sendTo", "remember"],
+		})
+		.changeTick("edit", {
+			gives: [
+				"control",
+				"setAsk",
+				"addApp",
+				"removeApp",
+				"setFull",
+				"setVoice",
+				"setUpSpace",
+				"installDriver",
+				"allowDriver",
+				"addPreference",
+				"dropPreferences",
+			],
+		}),
 );
 
 /**

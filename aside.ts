@@ -16,7 +16,14 @@ import { skydeckPlugin } from "./plugin.ts";
 import { LAST_SESSION } from "./recaps.ts";
 
 /** All it has: what isn't done in an app goes to the main chat (`computer_pass_on`). */
-const TOOLS = ["computer_look", "computer_act", "computer_ask_app", "computer_pass_on", "computer_send_to"];
+const TOOLS = [
+	"computer_look",
+	"computer_act",
+	"computer_ask_app",
+	"computer_pass_on",
+	"computer_send_to",
+	"computer_remember",
+];
 
 const BRIEFING = `This conversation is one live session: the user directs you out loud, one thing after another, and watches the app, not this chat. Their words come as <spoken live="true">.
 - Take each direction at once in the app, with as few turns as you can, and leave the window where it led: the next one goes on from there.
@@ -27,6 +34,7 @@ const BRIEFING = `This conversation is one live session: the user directs you ou
 - Something not meant for you (talk to someone else, a scrap) needs nothing done: answer "…".
 - Work that isn't done in an app on screen (fixing code, writing something long, research) belongs to the main chat: hand it over with computer_pass_on, in their words, say so in a few words, and stay ready.
 - "Send this to the … chat" means one of their chats in Pi: computer_send_to, with what it needs, written out. Only when they say so.
+- "Remember that I …", "from now on …", "forget that …": computer_remember, then say what you will remember.
 - When the session ends you are asked for a summary for the main chat.`;
 
 const CONTEXT_MAX = 4_000;

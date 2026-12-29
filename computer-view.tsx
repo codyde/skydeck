@@ -16,6 +16,7 @@ import frost from "./frost.module.css";
 import { Button } from "./frost-button.tsx";
 import { messages } from "./messages.ts";
 import { useOwnFonts } from "./own-fonts.ts";
+import { Preferences } from "./preferences.tsx";
 
 export const COMPUTER_READ = [
 	"paused",
@@ -28,6 +29,7 @@ export const COMPUTER_READ = [
 	"voiceNote",
 	"place",
 	"setup",
+	"preferences",
 ] as const;
 
 const INFO = ["info"] as const;
@@ -54,7 +56,7 @@ const DOT: CSSProperties = {
 };
 
 export function ComputerScreen({ held, workspace }: ThingViewProps<typeof ComputerKind, typeof COMPUTER_READ>) {
-	const { paused, ask, apps, shot, activity, full, voice, voiceNote, place, setup } = held.data;
+	const { paused, ask, apps, shot, activity, full, voice, voiceNote, place, setup, preferences } = held.data;
 	const { control, edit } = held.can;
 	useOwnFonts();
 	// In Pi itself every chat has it, and its live sessions have no place of their own yet.
@@ -224,6 +226,7 @@ export function ComputerScreen({ held, workspace }: ThingViewProps<typeof Comput
 					</>
 				)}
 				<ErrorLine text={editing.error} />
+				<Preferences edit={edit} preferences={preferences} />
 				{activity.length > 0 && (
 					<Stack gap="xSmall">
 						<strong>{t("activity")}</strong>

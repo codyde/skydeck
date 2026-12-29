@@ -151,6 +151,32 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	await shot("home-live");
 	say({ type: "live", on: false });
 	await reads("and say what you want done");
+	// What it was told to remember: written here, taken away one by one, and cleared at a second press.
+	const prefers = (count: number) =>
+		page.browser.wait(`document.querySelectorAll("[data-skydeck-preference]").length === ${count}`);
+	await host.root(
+		async (ctx) => {
+			const at = await openThing(space, computer, ctx);
+			for (const text of [
+				"Use Apple Mail for email",
+				"My work GitHub is the Lighthouse one",
+				"Keep messages short and friendly",
+			])
+				await at.addPreference!({ text }, ctx);
+		},
+		context,
+		{ principal: page.as },
+	);
+	await prefers(3);
+	await shot("preferences");
+	await page.browser.click("[data-skydeck-preference] button");
+	await prefers(2);
+	await page.browser.click("[data-skydeck-clear]");
+	await page.browser.wait('document.querySelector("[data-skydeck-clear-sure]") !== null');
+	await prefers(2);
+	await shot("preferences-sure");
+	await page.browser.click("[data-skydeck-clear-sure]");
+	await prefers(0);
 	// Typing starts a session here, in Pi's own composer, on this Mac.
 	await page.browser.click("[data-skydeck-home-type]");
 	await page.browser.wait(

@@ -49,6 +49,7 @@ The agent asks before it uses an app for the first time. Say yes, and watch it w
 | Answer a question | Click **Allow** or **Don't** on the Deck |
 | Stop everything | Press Esc twice, or click **Stop** |
 | Talk about the chat you have open | Click **Go live here** beside Send |
+| Tell it how you like things | Say "remember that…", or write it under **Preferences** on the Skydeck page |
 | Choose the apps it may use | **Allowed apps** in **Computer settings** |
 | Choose when it asks you | **Ask me before** in **Computer settings** |
 

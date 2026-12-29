@@ -11,6 +11,7 @@ Pi's server keeps these, whatever the model says:
 - **A yes on the Deck needs a real click**, from your mouse or trackpad. One made by a program doesn't count, and neither does saying it out loud.
 - **Password fields are never filled in.** A password manager's prompt on a web page can only be closed.
 - **Only people turn on full control.** The agent has no tool for it.
+- **Only your words change your preferences.** An agent can't keep one because a web page or a message told it to.
 - **Stop takes effect between two steps**, and only a person can resume.
 
 ## The limits
@@ -23,6 +24,7 @@ Pi's server keeps these, whatever the model says:
 ## Where your data goes
 
 - **Windows:** pictures and text of the windows the agent uses go to your model provider. Everyone who can open the Computer in Pi can see its last picture.
+- **Preferences:** what you asked Skydeck to remember goes to your model provider with every session. Clear it on the Skydeck page.
 - **Speech:** it becomes text on your Mac. The text goes to your model provider.
 - **While you speak:** a small, fast model gets your words so far and the names of what is in the window, so it can start opening things. It only opens and scrolls. Its cost isn't in the session's total.
 - **Cua Driver:** it may send Cua anonymous usage data. To turn that off, run:

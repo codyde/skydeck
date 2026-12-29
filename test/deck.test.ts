@@ -59,10 +59,11 @@ it("asks on the Mac, and takes the answer there as the person's", async (t) => {
 		const things = await ctx.get(Things, {});
 		const pi = await things.pi({}, ctx);
 		const by = { kind: "person", person: person.person } as const;
+		const keeps = callAnswer("computer_remember", { add: "Use Notes for lists" });
 		const wants = callAnswer("computer_ask_app", { app: "Notes" });
 		const provider = await testModelProvider(
 			server,
-			{ workspace: pi, by: person, script: [wants, "Done.", wants, "Done."] },
+			{ workspace: pi, by: person, script: [wants, "Done.", wants, "Done.", keeps, "Done.", keeps, "Done."] },
 			ctx,
 		);
 		const model = { provider, model: "faux-1" as never, thinking: "off" as const };
@@ -100,4 +101,32 @@ it("asks on the Mac, and takes the answer there as the person's", async (t) => {
 	await mac.until(({ type }) => type === "idle");
 	assert.deepEqual(await apps(), ["Notes"]);
 	assert.ok(!mac.told.some(({ mood }) => mood === "problem"), JSON.stringify(mac.told));
+
+	// Remembered for good, but only at their word: the agent asks for it twice, once when they said no such thing.
+	const kept = () =>
+		as(async (ctx) =>
+			(await openThing(workspace, computer, ctx)).preferences!.value.map(({ text, how }) => `${how}: ${text}`),
+		);
+	mac.told.length = 0;
+	mac.say({ type: "said", text: "open my notes" });
+	await mac.until(({ type }) => type === "idle");
+	assert.deepEqual(await kept(), [], "not because the agent, or a window, thinks so");
+	mac.told.length = 0;
+	mac.say({ type: "said", text: "Remember that I use Notes for lists" });
+	await mac.until(({ type }) => type === "idle");
+	assert.deepEqual(await kept(), ["said: Use Notes for lists"]);
+	// Theirs to add to and to clear on the page.
+	const [first1] = await as(async (ctx) => (await openThing(workspace, computer, ctx)).preferences!.value);
+	await as(async (ctx) =>
+		(await openThing(workspace, computer, ctx)).addPreference!({ text: "Short  messages" }, ctx),
+	);
+	await as(async (ctx) => (await openThing(workspace, computer, ctx)).addPreference!({ text: "short messages" }, ctx));
+	await assert.rejects(
+		as(async (ctx) =>
+			(await openThing(workspace, computer, ctx)).addPreference!({ text: "my password is hunter2" }, ctx),
+		),
+	);
+	assert.deepEqual(await kept(), ["said: Use Notes for lists", "written: Short messages"], "once each, and no secret");
+	await as(async (ctx) => (await openThing(workspace, computer, ctx)).dropPreferences!({ ids: [first1!.id] }, ctx));
+	assert.deepEqual(await kept(), ["written: Short messages"]);
 });

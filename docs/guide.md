@@ -61,6 +61,20 @@ These are in **Computer settings**, at the bottom of the Skydeck page:
 - **Ask me before**: risky steps (the default), every step, or nothing.
 - **Full control**: any app except the ones always off limits, without asking.
 
+## Preferences
+
+Tell Skydeck how you like things, and every session goes by it.
+
+- **Out loud:** "Remember that I use Apple Mail for email", or "from now on, keep my messages short".
+- **On the page:** write one under **Preferences** on the Skydeck page.
+
+Nothing is kept unless you ask. To see what is, look under **Preferences**: each one shows when you added it.
+
+- **To remove one,** click **Remove**, or say "forget that I use Apple Mail".
+- **To remove everything,** click **Clear all** and confirm. They can't be brought back.
+
+What you say in the moment always comes first. A preference never makes a risky step skip your yes. Don't put passwords here: the text goes to your model with every session.
+
 ## Words it hears wrong
 
 Put names it keeps getting wrong in `~/Library/Application Support/Skydeck/words.json`, each with what it hears instead:

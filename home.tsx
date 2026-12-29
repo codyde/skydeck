@@ -15,7 +15,7 @@ import {
 	useThings,
 	type WorkspaceViewProps,
 } from "@earendil-works/pi-roam/v1/web";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { Checklist, isReady } from "./computer-view.tsx";
 import { ComputerKind, SpaceSessions, VoicePage } from "./contract.ts";
 import frost from "./frost.module.css";
@@ -23,12 +23,26 @@ import { Button } from "./frost-button.tsx";
 import styles from "./home.module.css";
 import { messages } from "./messages.ts";
 import { useOwnFonts } from "./own-fonts.ts";
+import { Preferences } from "./preferences.tsx";
 import { dayOf } from "./recaps.ts";
 import { isStandIn } from "./titles.ts";
 
-const READ = ["paused", "apps", "shot", "activity", "full", "voice", "voiceNote", "setup", "recaps"] as const;
+const READ = [
+	"paused",
+	"apps",
+	"shot",
+	"activity",
+	"full",
+	"voice",
+	"voiceNote",
+	"setup",
+	"recaps",
+	"preferences",
+] as const;
 const VOICE = ["mine", "live"] as const;
 const NOWHERE = {};
+/** How many sessions show at first. */
+const FIRST = 8;
 
 type Computer = Held<typeof ComputerKind.contract, typeof READ>;
 
@@ -61,7 +75,7 @@ function Deck({
 	readonly computer: IdOf<typeof ComputerKind>;
 	readonly workspace: WorkspaceViewProps["workspace"];
 }) {
-	const { apps, shot, activity, full, setup, recaps } = held.data;
+	const { apps, shot, activity, full, setup, recaps, preferences } = held.data;
 	const { edit } = held.can;
 	const editing = useAction(held);
 	const links = useLinks();
@@ -112,6 +126,9 @@ function Deck({
 						</figcaption>
 					</figure>
 				)}
+			</div>
+			<div className={styles.below}>
+				<Preferences edit={edit} preferences={preferences} />
 			</div>
 			<div className={styles.foot}>
 				<span>
@@ -245,11 +262,15 @@ function Sessions({
 	const links = useLinks();
 	const action = useAction();
 	const { t } = useMessages(messages);
+	const [whole, setWhole] = useState(false);
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind !== "ready") return null;
 	const now = Date.now();
+	// The rest at a press: what is below stays in reach.
+	const shown = whole ? hold.rows : hold.rows.slice(0, FIRST);
+	const more = hold.moreAfter || shown.length < hold.rows.length;
 	const days = (["today", "yesterday", "earlier"] as const)
-		.map((day) => ({ day, rows: hold.rows.filter((row) => dayOf(row.touchedAt, now) === day) }))
+		.map((day) => ({ day, rows: shown.filter((row) => dayOf(row.touchedAt, now) === day) }))
 		.filter(({ rows }) => rows.length > 0);
 	return (
 		<section className={frost.card}>
@@ -279,9 +300,15 @@ function Sessions({
 					</ul>
 				</Fragment>
 			))}
-			{hold.moreAfter && (
+			{more && (
 				<div className={styles.more}>
-					<Button onClick={() => action.run((ctx) => hold.more(ctx))} pending={action.pending}>
+					<Button
+						onClick={() => {
+							if (whole) void action.run((ctx) => hold.more(ctx));
+							else setWhole(true);
+						}}
+						pending={action.pending}
+					>
 						{t("homeMore")}
 					</Button>
 				</div>

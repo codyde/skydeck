@@ -26,7 +26,7 @@ import { AllowApp, AllowSteps, ComputerKind } from "./contract.ts";
 import { cuaDriver, type Driver } from "./driver.ts";
 import { serveFonts } from "./fonts.ts";
 import { FOLDER, haveHelper } from "./helper-app.ts";
-import { Full, Recaps, Settings, serveWork, Work } from "./live.ts";
+import { Full, Preferences, Recaps, Settings, serveWork, Work } from "./live.ts";
 import { messages } from "./messages.ts";
 import { Pilot, servePilot } from "./pilot.ts";
 import { Setup, serveSetup } from "./setup.ts";
@@ -43,7 +43,7 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 	serveSpace(host);
 	serveFonts(host, join(FOLDER, "fonts"));
 	thingServer(host, ComputerKind, {
-		values: [Settings, Full, Recaps],
+		values: [Settings, Full, Recaps, Preferences],
 		implement: ({ thing, workspace, caller, self }) => {
 			const work = self.get(Work, { computer: thing });
 			const pilot = self.get(Pilot, {});
@@ -69,6 +69,7 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 				apps: () => work.apps,
 				full: () => work.full,
 				recaps: () => work.recaps,
+				preferences: () => work.preferences,
 				shot: () => work.shot,
 				activity: () => work.activity,
 				voice: () => self.derive([pilot.voice], ([value]) => value?.computer === thing),
@@ -83,6 +84,15 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 					if (who?.kind !== "person") throw forbidden("skydeck: a person sets the space up, from their own page");
 					return pilot.setUpSpace({ from: thing, person: who.person, name: who.name }, ctx);
 				},
+				addPreference: async ({ text }, ctx) => {
+					if (ctx.principal?.kind !== "person") throw forbidden("skydeck: a person writes preferences");
+					return work.prefer({ text, how: "written" }, ctx);
+				},
+				dropPreferences: async (args, ctx) => {
+					if (ctx.principal?.kind !== "person") throw forbidden("skydeck: a person clears preferences");
+					return work.dropPreferences(args, ctx);
+				},
+				remember: (args, ctx) => pilot.remember({ ...args, computer: thing }, ctx),
 				sendTo: (args, ctx) => pilot.sendTo({ ...args, computer: thing }, ctx),
 				setVoice: async ({ voice }, ctx) => {
 					if (!voice) return pilot.turnOff({ computer: thing }, ctx);

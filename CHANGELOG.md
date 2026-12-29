@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.18.0]
+
+- **Preferences**: say "remember that I use Apple Mail for email" over your apps, or write one on the Skydeck page. Every session goes by them. Each shows when it was added, with **Remove**, and **Clear all** clears them; "forget that" works too.
+- Only your own words add or remove one: an agent can't keep something because a window says so. What looks like a password isn't kept.
+- The Skydeck page shows the latest eight sessions first.
+
 ## [0.17.1]
 
 - Installs Cua Driver 0.88.2. One already there is used as it is.

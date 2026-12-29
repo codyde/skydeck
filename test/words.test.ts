@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { fontsIn } from "../fonts.ts";
 import { inAWord } from "../pilot.ts";
+import { asksToRemember, isSecret, preferencesPrompt } from "../preferences.ts";
 import { dayOf, firstLine, LAST_SESSION, lastRecap } from "../recaps.ts";
 import { isStandIn, standIn, titleOf } from "../titles.ts";
 import { mended, ownWords, vocabulary } from "../words.ts";
@@ -107,4 +108,38 @@ it("takes the person's typefaces by their names, and nothing else in the folder"
 	]);
 	assert.deepEqual(await fontsIn(join(folder, "none")), []);
 	await rm(folder, { recursive: true });
+});
+
+it("remembers at the person's word only, and never a secret", () => {
+	for (const words of [
+		"Remember that I use Apple Mail for email",
+		"from now on open links in Chrome",
+		"forget that",
+		"I prefer dark mode",
+	])
+		assert.ok(asksToRemember(words), words);
+	for (const words of ["open Mail", "show me the last three emails", "scroll down"])
+		assert.ok(!asksToRemember(words), words);
+	for (const text of ["my password is hunter2", "PIN: 4821", "card 4111 1111 1111 1111"])
+		assert.ok(isSecret(text), text);
+	for (const text of [
+		"Use 1Password for logins",
+		"My work GitHub is the Lighthouse one",
+		"Keep messages under 20 words",
+	])
+		assert.ok(!isSecret(text), text);
+});
+
+it("tells the agent the preferences by number, and never that they make a step safe", () => {
+	const one = { id: "a", at: 0, how: "said" as const };
+	const prompt = preferencesPrompt(
+		[
+			{ ...one, text: "Use Apple Mail for email" },
+			{ ...one, id: "b", text: "Short messages" },
+		],
+		"remember",
+	);
+	assert.match(prompt, /1\. Use Apple Mail for email\n {2}2\. Short messages/);
+	assert.match(prompt, /never makes a risky step safe/);
+	assert.doesNotMatch(preferencesPrompt([], "remember"), /in their words/);
 });

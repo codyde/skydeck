@@ -12,6 +12,7 @@ import { createServer, type Server as NetServer, type Socket } from "node:net";
 import { join } from "node:path";
 import {
 	allow,
+	arr,
 	BACKGROUND_CONTEXT,
 	bool,
 	type Ctx,
@@ -73,6 +74,7 @@ import { type HudMessage, hud } from "./hud.ts";
 import { Work } from "./live.ts";
 import { Lookout } from "./lookout-contract.ts";
 import { skydeckPlugin } from "./plugin.ts";
+import { asksToRemember } from "./preferences.ts";
 import { firstLine, lastRecap } from "./recaps.ts";
 import { appSaid, mayOpen, scoutAsk, scoutStep, siteSaid } from "./scout.ts";
 import { isStandIn, standIn, titleAsk } from "./titles.ts";
@@ -106,6 +108,11 @@ export const Pilot = skydeckPlugin.local("pilot", {
 		setUpSpace: method(obj({ from: ComputerId, person: PersonId, name: str() }), WorkspaceId),
 		/** Sends words to a chat of the voice's person by its name, when they just said so. */
 		sendTo: method(obj({ computer: ComputerId, chat: str(), text: str() }), obj({ chat: str() })),
+		/** Remembers how voice's person likes something, or forgets some of it by number, when they just said so. */
+		remember: method(
+			obj({ computer: ComputerId, add: opt(str()), remove: opt(arr(int({ min: 1 }))) }),
+			obj({ count: int() }),
+		),
 		live: bool(),
 		/** The chat the live session is for; `""`: none. */
 		tied: str(),
@@ -1274,6 +1281,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				const computer = idOf(ComputerKind, rows[0]!)!;
 				const [old, own] = [await ctx.get(Work, { computer: from }), await ctx.get(Work, { computer })];
 				await own.setAsk({ ask: old.ask.value }, ctx);
+				for (const { text, how } of old.preferences.value)
+					await own.prefer({ text, how }, ctx).catch(() => undefined);
 				for (const { bundle } of old.apps.value) await own.addApp({ app: bundle }, ctx).catch(() => undefined);
 				if (old.full.value) {
 					await own.setFull({ full: true }, ctx);
@@ -1289,6 +1298,27 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				}
 				log("space set up");
 				return space;
+			},
+			remember: async ({ computer, add, remove }, ctx) => {
+				const now = voice.value;
+				// Their own words, by voice or typed on the Deck: what stays for good is never a window's to say.
+				if (
+					now === null ||
+					now.computer !== computer ||
+					Date.now() - lastSaid.at > SEND_MS ||
+					!asksToRemember(lastSaid.words)
+				) {
+					throw invalid(
+						"args",
+						"skydeck: only right after the user said so over their apps. Here they can write it under Preferences on the Skydeck page",
+					);
+				}
+				const work = await ctx.get(Work, { computer });
+				const before = await until(work.preferences, () => true, ctx);
+				const ids = (remove ?? []).flatMap((at) => before[at - 1]?.id ?? []);
+				if (ids.length > 0) await work.dropPreferences({ ids }, ctx);
+				if (add !== undefined) await work.prefer({ text: add, how: "said" }, ctx);
+				return { count: (await until(work.preferences, () => true, ctx)).length };
 			},
 			sendTo: async ({ computer, chat, text }, ctx) => {
 				const now = voice.value;

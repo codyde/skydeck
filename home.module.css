@@ -78,6 +78,10 @@
 	}
 }
 
+.below {
+	margin-block-start: 18px;
+}
+
 .empty {
 	padding: 18px 16px;
 }

@@ -3,9 +3,11 @@
 // A gate asks a person before an app is first used and before risky steps: it parks the call, and hands the server the
 // person's yes to exactly that question. The server refuses either without it. Also `make`, always there.
 import {
+	arr,
 	bool,
 	contribute,
 	defineFacet,
+	int,
 	type JsonValue,
 	obj,
 	opt,
@@ -42,12 +44,14 @@ import {
 import { AllowApp, AllowSteps, ComputerId, ComputerKind, type Look, Steps } from "./contract.ts";
 import { LENDING, serveLookout } from "./lookout.ts";
 import { skydeckPlugin } from "./plugin.ts";
+import { preferencesPrompt } from "./preferences.ts";
 
 const LOOK = "computer_look";
 const ACT = "computer_act";
 const ASK_APP = "computer_ask_app";
 const PASS_ON = "computer_pass_on";
 const SEND_TO = "computer_send_to";
+const REMEMBER = "computer_remember";
 
 const HOW = `You can see and operate apps on the user's Mac with ${LOOK}, ${ACT} and ${ASK_APP}.
 - Your turns are what takes time: do as much as you can in each. When you know an app, start with ${ACT} and \`app\`, no look before. Batch up to 20 steps, through several windows and pages: \`find\` names what to act on by its words and waits up to 4 s for it to appear; \`until\` waits for words to show (or \`gone\`), instead of looking again and again.
@@ -84,9 +88,15 @@ export default defineFacet((host, self) => {
 			const nearest = things.at(-1);
 			if (nearest === undefined || withTicks(nearest.ref, "use") === undefined) return {};
 			return {
-				tools: [look(nearest), act(nearest), askApp(nearest), passOn, sendTo(nearest)],
+				tools: [look(nearest), act(nearest), askApp(nearest), passOn, sendTo(nearest), remember(nearest)],
 				hooks: [gate(nearest)],
-				prompt: [{ key: "computer", render: () => `${HOW}\n${nearest.ref.full?.value === true ? FULL : ASKING}` }],
+				prompt: [
+					{
+						key: "computer",
+						render: () =>
+							`${HOW}\n${nearest.ref.full?.value === true ? FULL : ASKING}\n${preferencesPrompt(nearest.ref.preferences?.value ?? [], REMEMBER)}`,
+					},
+				],
 			};
 		});
 	});
@@ -188,6 +198,31 @@ function askApp(held: Held) {
 			execute: async (args, _api, context) => {
 				const { name } = await chord((ctx) => used(held).grantApp(args, ctx), context);
 				const text = `${name} is allowed. Look at it with ${LOOK}.`;
+				return { output: [{ type: "text" as const, text }], structuredOutput: { text } };
+			},
+		}),
+		direct: true as const,
+	};
+}
+
+/** Keeps how the person likes things, when they just said so (the server checks that). */
+function remember(held: Held) {
+	return {
+		...defineTool({
+			name: REMEMBER,
+			description:
+				"Only when the user just told you to remember how they like something, or to forget it: `add`, one preference in " +
+				'their words as a plain rule ("Use Apple Mail for email"); `remove`, the numbers of those to forget, as listed ' +
+				"in your instructions (all of them to clear everything). To change one, remove it and add the new one. Never " +
+				"codes, passwords, or what is only for now.",
+			parameters: obj({
+				add: opt(str({ min: 1, max: 300 })),
+				remove: opt(arr(int({ min: 1 }), { max: 50 })),
+			}),
+			structuredOutputSchema: TextAnswer,
+			execute: async (args, _api, context) => {
+				const { count } = await chord((ctx) => used(held).remember(args, ctx), context);
+				const text = `Kept. ${count} preference${count === 1 ? "" : "s"} now. Say in a few words what you will remember, or forgot.`;
 				return { output: [{ type: "text" as const, text }], structuredOutput: { text } };
 			},
 		}),

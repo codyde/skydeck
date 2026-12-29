@@ -1,5 +1,6 @@
 // One computer's work on the server, shared by everyone who holds it: its settings, its desk, and the last picture and
 // the activity (in memory: gone with a restart). The driver's process starts at the first look and ends with it.
+import { randomUUID } from "node:crypto";
 import {
 	arr,
 	bool,
@@ -15,12 +16,14 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import { Ahead, App, Ask, ComputerId, ComputerKind, Entry, METHODS, Recap, Shot } from "./contract.ts";
+import { Ahead, App, Ask, ComputerId, ComputerKind, Entry, METHODS, Preference, Recap, Shot } from "./contract.ts";
 import { Desk, Refused } from "./desk.ts";
 import { type Driver, DriverError } from "./driver.ts";
 import { codeOf, log } from "./events.ts";
 import { hud } from "./hud.ts";
+import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
+import { clean, isSecret } from "./preferences.ts";
 
 const Stored = obj({ paused: bool(), ask: Ask, apps: arr(App) });
 type Stored = Static<typeof Stored>;
@@ -48,6 +51,14 @@ export const Recaps = skydeckPlugin.thingValue(ComputerKind, "recaps", {
 });
 const RECAPS_MAX = 100;
 
+/** What the person told it to remember, oldest first. */
+export const Preferences = skydeckPlugin.thingValue(ComputerKind, "preferences", {
+	version: 1,
+	schema: arr(Preference),
+	empty: [],
+});
+const PREFERENCES_MAX = 50;
+
 /** A pause longer than this is no thought: another request, most likely. */
 const THINKING_MAX_MS = 5 * 60_000;
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
@@ -66,6 +77,10 @@ export const Work = skydeckPlugin.local("work", {
 		full: bool(),
 		recaps: arr(Recap),
 		addRecap: method(Recap),
+		preferences: arr(Preference),
+		/** Adds one, or says why not; the same words again change nothing. */
+		prefer: method(obj({ text: str(), how: oneOf("said", "written") })),
+		dropPreferences: method(obj({ ids: arr(str()) })),
 		...METHODS,
 		/** Ahead of a person still speaking (`pilot.ts` alone calls these): the apps they may name, one opened, one thing in it. */
 		appNames: method(undefined, arr(str())),
@@ -82,6 +97,7 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Dr
 		const settings = Settings.at(self, computer);
 		const full = Full.at(self, computer);
 		const recaps = Recaps.at(self, computer);
+		const preferences = Preferences.at(self, computer);
 		const shot = self.writable<Shot | null>(null);
 		const activity = self.writable<readonly Entry[]>([]);
 		const driver = self.open(
@@ -131,6 +147,31 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Dr
 			apps: self.derive([settings.value], ([value]) => value.apps),
 			full: self.derive([full.value], ([value]) => value),
 			recaps: self.derive([recaps.value], ([value]) => value),
+			preferences: self.derive([preferences.value], ([value]) => value),
+			prefer: async ({ text: words, how }, ctx) => {
+				const text = clean(words).slice(0, 300);
+				if (text === "") return null;
+				if (isSecret(text))
+					throw invalid("args", "skydeck: that looks like a secret", {
+						message: messages.message("preferencesSecret"),
+					});
+				if (preferences.value.value.length >= PREFERENCES_MAX)
+					throw invalid("args", "skydeck: too many preferences", { message: messages.message("preferencesFull") });
+				await preferences.update(
+					(now) =>
+						now.some((each) => each.text.toLowerCase() === text.toLowerCase())
+							? now
+							: [...now, { id: randomUUID(), text, at: Date.now(), how }],
+					ctx,
+				);
+				log("preference added");
+				return null;
+			},
+			dropPreferences: async ({ ids }, ctx) => {
+				await preferences.update((now) => now.filter(({ id }) => !ids.includes(id)), ctx);
+				log(`${ids.length} preferences removed`);
+				return null;
+			},
 			// One a thread: going on in it says what came of it last.
 			addRecap: async (recap, ctx) => {
 				await recaps.update(
