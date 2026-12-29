@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.15.1]
+
+- Acting ahead while you speak works again in new threads: they kept the first, incomplete list of models and never found the small one. The same list chose the model of a live session.
+- `events.log` says how long the first step and each direction took, and why the small model couldn't be asked.
+
 ## [0.15.0]
 
 - One look everywhere, **Frost**, in light and dark as the Mac and Pi are set: the Deck, the line and rings on the screen, the Skydeck page, the Computer and the recap card.

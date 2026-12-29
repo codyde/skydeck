@@ -3,6 +3,7 @@
 import {
 	type Admission,
 	allow,
+	BACKGROUND_CONTEXT,
 	type Context,
 	constant,
 	deny,
@@ -12,8 +13,9 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { defineExtension, defineTask, ROOT_CONVERSATION_ID } from "@earendil-works/pi-roam/v1/worker";
 import { SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
-import { Beside, closeAside, openAside, placeSummary, recent } from "./aside.ts";
+import { Beside, closeAside, hasDirected, openAside, placeSummary, recent } from "./aside.ts";
 import { Lookout } from "./lookout-contract.ts";
+import { KeptModels } from "./models-kept.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { SCOUT_PROMPT } from "./scout.ts";
 import { TITLE_PROMPT, titleOf } from "./titles.ts";
@@ -80,6 +82,7 @@ async function answerOf(
 		},
 		{ maxTokens: 120, signal },
 	);
+	if (answer.stopReason === "error") throw new Error(`${model.id}: ${answer.errorMessage ?? "it failed"}`);
 	return answer.content.map((part) => (part.type === "text" ? part.text : "")).join("");
 }
 
@@ -110,27 +113,22 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 				}
 				return lent as ModelsNow | undefined;
 			};
-			let ready: ModelsNow | undefined;
-			/** The models, kept once there are some: a session just made may have none yet. */
-			const known = async (context: Context) =>
-				ready !== undefined && ready.getModels().length > 0 ? ready : await models(context);
+			// Lent within a call's own context, but kept for the next ones.
+			const kept = new KeptModels<ModelsNow>(() => models(BACKGROUND_CONTEXT));
 			const settings = self.registry(SessionSettings);
 			const beginning = () => {
 				const open = harness.value;
 				if (open === undefined || open.closing) throw invalid("args", "skydeck: the session isn't ready");
-				return { open, settings, models: ready };
+				return { open, settings, models: kept.last };
 			};
 			return {
-				warm: async (ctx) => {
-					ready = await models(ctx);
+				warm: async () => {
+					await kept.renew();
 					return null;
 				},
-				terms: async (ctx) => {
-					ready = await known(ctx);
-					return (ready?.getModels() ?? []).map(({ name, id }) => name || id);
-				},
+				terms: async () => ((await kept.with())?.getModels() ?? []).map(({ name, id }) => name || id),
 				openAside: async ({ name, about }, ctx) => {
-					ready = await known(ctx);
+					await kept.with(hasDirected);
 					return openAside(beginning(), name, about, ctx);
 				},
 				recent: async (ctx) => recent(beginning(), ctx),
@@ -143,14 +141,15 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 					return null;
 				},
 				think: async ({ ask }, ctx) => {
-					ready = await known(ctx);
-					return answerOf(ready, scoutOf(ready), SCOUT_PROMPT, ask, THINK_MS, ctx);
+					const now = await kept.with((each) => scoutOf(each) !== undefined);
+					const scout = scoutOf(now);
+					// Said, not left as a silent nothing: that went unseen for a day.
+					if (scout === undefined) throw new Error(`no scout among ${now?.getModels().length ?? 0} models`);
+					return answerOf(now, scout, SCOUT_PROMPT, ask, THINK_MS, ctx);
 				},
 				title: async ({ ask }, ctx) => {
-					ready = await known(ctx);
-					return titleOf(
-						await answerOf(ready, scoutOf(ready) ?? cheapest(ready), TITLE_PROMPT, ask, TITLE_MS, ctx),
-					);
+					const now = await kept.with((each) => scoutOf(each) !== undefined);
+					return titleOf(await answerOf(now, scoutOf(now) ?? cheapest(now), TITLE_PROMPT, ask, TITLE_MS, ctx));
 				},
 			};
 		},

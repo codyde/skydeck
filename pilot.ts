@@ -220,7 +220,14 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				| { readonly type: "words"; readonly words: string[] },
 		) => {
 			if (line !== undefined && !line.destroyed) line.write(`${JSON.stringify(message)}\n`);
+			if (message.type === "status" && message.mood === "acting" && direction?.stepped === false) {
+				direction.stepped = true;
+				log(`first step ${since(direction.at)} after they finished`);
+			}
 		};
+		/** The direction under way, for its times in the log: when they finished saying it, and whether a step was taken. */
+		let direction: { readonly at: number; stepped: boolean } | undefined;
+		const since = (at: number) => `${((Date.now() - at) / 1000).toFixed(1)} s`;
 		const asServer = <T>(work: (ctx: Parameters<Parameters<typeof runtime.value.host.root>[0]>[0]) => Promise<T>) =>
 			runtime.value.host.root(work, BACKGROUND_CONTEXT);
 
@@ -472,6 +479,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 							);
 							continue;
 						}
+						if (direction !== undefined) log(`done ${since(direction.at)} after they finished`);
+						direction = undefined;
 						const { usedAt, pointed } = hud.ended();
 						const word = target.conversation === undefined ? "" : inAWord(answer?.text ?? "");
 						if (word !== "") tell({ type: "status", mood: "done", text: word, for: 5 });
@@ -829,6 +838,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				const { items, app: front, browser } = mine.ahead;
 				if (lately === undefined) return;
 				const scout = lately;
+				const askedAt = Date.now();
 				const answer = await asServer(async (ctx) =>
 					(await ctx.get(Lookout, { session: scout })).think(
 						{ ask: scoutAsk(words, front, items, mine.done, browser) },
@@ -837,7 +847,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				);
 				const step = scoutStep(answer, items, browser);
 				log(
-					`ahead: the scout ${answer === "" ? "gave no answer" : step === undefined ? "waits" : "names something"}`,
+					`ahead: the scout ${answer === "" ? "gave no answer" : step === undefined ? "waits" : "names something"} (${since(askedAt)})`,
 				);
 				if (step === undefined || mine.over || busy()) continue;
 				const name =
@@ -890,6 +900,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				return;
 			}
 			lastSaid = { words, at: Date.now() };
+			direction = { at: Date.now(), stepped: false };
 			if (directed) {
 				aside ??= openAside(sessionFor(now));
 				aside.directions += 1;
@@ -952,6 +963,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			forget();
 			hud.stopAll();
 			stops += 1;
+			direction = undefined;
 			asking = undefined;
 			const targets = [...follows.values()]
 				.map(({ target }) => target)

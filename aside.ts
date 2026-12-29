@@ -164,6 +164,9 @@ export async function closeAside(beginning: Beginning, closing: Closing, context
 	await agent?.archiveAgent({ conversation: closing.conversation, archived: true }, context);
 }
 
+/** Whether the models hold one of those live sessions are had with. */
+export const hasDirected = (models: Models): boolean => fastest(models) !== undefined;
+
 function fastest(models: Models | undefined) {
 	const all = models?.getModels() ?? [];
 	for (const { id, thinking } of DIRECTED) {
