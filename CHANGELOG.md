@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.18.2]
+
+- Several preferences in one session: the second and third were refused because the check held your earlier sentences against them. It now looks only for the words a rule comes from.
+- The check no longer trips over shorter wording or a misheard name or web address.
+
 ## [0.18.1]
 
 - Preferences take any way of saying it: "when I ask for my email, open Chrome and go to Gmail" was refused for lacking a word like "remember". A small model now judges your words, and refuses a rule that says more than you did.

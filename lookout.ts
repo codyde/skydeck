@@ -71,6 +71,7 @@ async function answerOf(
 	ask: string,
 	most: number,
 	context: Context,
+	maxTokens = 120,
 ): Promise<string> {
 	if (models === undefined || model === undefined) return "";
 	const now = Date.now();
@@ -86,7 +87,7 @@ async function answerOf(
 				{ role: "user", content: ask, timestamp: now },
 			],
 		},
-		{ maxTokens: 120, signal },
+		{ maxTokens, signal },
 	);
 	if (answer.stopReason === "error") throw new Error(`${model.id}: ${answer.errorMessage ?? "it failed"}`);
 	return answer.content.map((part) => (part.type === "text" ? part.text : "")).join("");
@@ -176,7 +177,7 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 					const now = await kept.with((each) => scoutOf(each) !== undefined);
 					const scout = scoutOf(now);
 					if (scout === undefined) return "unknown";
-					const answer = await answerOf(now, scout, KEEP_PROMPT, keepAsk(said, rule), KEEP_MS, ctx).catch(
+					const answer = await answerOf(now, scout, KEEP_PROMPT, keepAsk(said, rule), KEEP_MS, ctx, 300).catch(
 						() => "",
 					);
 					return answer === "" ? "unknown" : isYes(answer) ? "yes" : "no";

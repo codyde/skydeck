@@ -119,14 +119,16 @@ it("remembers at the person's word only, and never a secret", () => {
 		assert.ok(saysOutright(words), words);
 	for (const words of ["open Mail", "show me the last three emails", "remember to vote"])
 		assert.ok(!saysOutright(words), words);
-	assert.deepEqual(["yes", "Yes.", "**yes**", "no", "", "I can't say yes"].map(isYes), [
-		true,
-		true,
-		true,
-		false,
-		false,
-		false,
-	]);
+	assert.deepEqual(
+		[
+			"Words: x\nStanding: yes\nAdded: nothing\nAnswer: yes",
+			"**Answer:** Yes.",
+			"Words: x\nStanding: yes\nAnswer: no",
+			"Words: answer yes\nStanding: yes",
+			"",
+		].map(isYes),
+		[true, true, false, false, false],
+	);
 	const [mail, short] = ["Use Apple Mail for email", "Keep messages short"];
 	for (const words of [
 		"forget the apple mail one",

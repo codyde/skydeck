@@ -1326,7 +1326,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 						);
 						throw invalid(
 							"args",
-							"skydeck: their words don't ask for exactly this to be kept. Keep what they said and no more, or ask them whether to remember it",
+							"skydeck: this wasn't kept, as it doesn't match what they said. If the rule says more than they did, try once more with only what they said. Else tell them it wasn't kept, and to say the whole wish in one sentence or write it under Preferences on the Skydeck page",
 						);
 					}
 				}
