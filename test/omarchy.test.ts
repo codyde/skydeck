@@ -41,7 +41,7 @@ const work = async (t: { after(fn: () => void): void }) => {
 };
 
 it("takes a host, and nothing ssh or a shell would take for more", () => {
-	for (const host of ["box", "me@box", "codyde@100.119.73.59", "a-b.example.com"]) assert.ok(isHost(host), host);
+	for (const host of ["box", "me@box", "me@192.0.2.10", "a-b.example.com"]) assert.ok(isHost(host), host);
 	for (const host of ["", "-oProxyCommand=x", "me@-x", "a b", "box;rm", "$(x)", "me@@box", "a\nb"])
 		assert.ok(!isHost(host), host);
 	assert.equal(quoted("it's"), `'it'\\''s'`);
