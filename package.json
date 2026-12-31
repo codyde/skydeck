@@ -1,6 +1,6 @@
 {
 	"name": "pi-skydeck",
-	"version": "0.20.0",
+	"version": "0.21.0",
 	"description": "Lets any model you use in Pi see and operate this Mac: it reads app windows, clicks and types in the apps you allow, asks before risky steps, and shows you what it sees with a Stop button.",
 	"keywords": [
 		"pi-roam-plugin"

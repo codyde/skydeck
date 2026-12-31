@@ -1,13 +1,13 @@
 // Which sound is the person's: in a live session the microphone also hears a television or someone else, mostly quieter
 // than the one who sits at the Mac. What is clearly quieter than they are is silence to the recognizer, so it is no
-// direction, and a pause of theirs is a pause again. How loud they are is learnt from what they say: the loudest voice
-// is taken for theirs, quickly when one is louder than thought and slowly when quieter. No recording is kept: one number
-// is.
+// direction, and a pause of theirs is a pause again. How loud they are is learnt from what they say: the middle of the
+// last few things said, so one said loudly doesn't make their usual voice too quiet to count. No recording is kept: one
+// number is.
 import AVFoundation
 
 struct Near {
 	/// How far below their own level a sound may be and still count, in decibels.
-	static let margin: Float = 10
+	static let margin: Float = 12
 	/// How long a word's quiet end or a breath still belongs to it.
 	static let tail: TimeInterval = 0.5
 	/// What counts as speech at all while learning.
@@ -17,8 +17,15 @@ struct Near {
 	private(set) var level: Float?
 	private var openUntil: TimeInterval = -1
 	private var heard: [Float] = []
+	/// How loud the last things said were, the oldest first.
+	private var lately: [Float]
+	private static let remembered = 7
 
-	init(level: Float?) { self.level = level }
+	init(level: Float?) {
+		self.level = level
+		// What was learnt before weighs as much as a few things said.
+		lately = level.map { [$0, $0, $0] } ?? []
+	}
 
 	/// Whether a piece of sound this loud, at `time` in seconds, counts.
 	mutating func counts(_ decibels: Float, at time: TimeInterval) -> Bool {
@@ -37,12 +44,15 @@ struct Near {
 		guard heard.count >= 5 else { return level }
 		// The loudest of it, when others are heard with them.
 		let loud = heard.sorted()[Int(Float(heard.count - 1) * (certain ? 0.75 : 0.9))]
-		guard let was = level else {
-			level = loud
-			return level
+		if certain, let was = level {
+			// Them, and how they speak now: most of the way there at once.
+			let now = was + (loud - was) * 0.7
+			lately = [now, now, now]
+		} else {
+			lately = (lately + [loud]).suffix(Near.remembered)
 		}
-		let weight: Float = certain ? 0.7 : loud > was ? 0.7 : 0.15
-		level = was + (loud - was) * weight
+		// Of two in the middle the louder: a television heard first is out at their first words.
+		level = lately.sorted()[lately.count / 2]
 		return level
 	}
 

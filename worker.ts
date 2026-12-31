@@ -44,6 +44,7 @@ import {
 import { AllowApp, AllowSteps, ComputerId, ComputerKind, type Look } from "./contract.ts";
 import { LENDING, serveLookout } from "./lookout.ts";
 import { LooseStep, stepsOf } from "./loose-steps.ts";
+import { lightLook, slowOf } from "./pace.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { preferencesPrompt } from "./preferences.ts";
 
@@ -87,11 +88,23 @@ export default defineFacet((host, self) => {
 		const harness = self.registry(SessionHarness);
 		const settings = self.registry(SessionSettings);
 		const passOn = passOnTool(() => ({ open: harness.value, settings: settings.value }));
+		const light: Light = (conversation) => {
+			const now = settings.value;
+			if (now?.known !== true) return false;
+			return slowOf(now.conversations.get(conversationKey(conversation))?.model ?? now.model) === true;
+		};
 		thingHarness(self, ComputerKind, (things) => {
 			const nearest = things.at(-1);
 			if (nearest === undefined || withTicks(nearest.ref, "use") === undefined) return {};
 			return {
-				tools: [look(nearest), act(nearest), askApp(nearest), passOn, sendTo(nearest), remember(nearest)],
+				tools: [
+					look(nearest, light),
+					act(nearest, light),
+					askApp(nearest),
+					passOn,
+					sendTo(nearest),
+					remember(nearest),
+				],
 				hooks: [gate(nearest)],
 				prompt: [
 					{
@@ -131,9 +144,11 @@ function used({ ref }: Held) {
 }
 
 /** A look as the model reads it: its text, then its picture. */
-function shown(look: Look, before = "") {
-	const text = `${before}view ${look.view} · ${look.app} · ${look.title}\n${look.text}`;
-	const pictures: Picture[] = look.image === null ? [] : [{ type: "image", data: look.image, mimeType: "image/jpeg" }];
+function shown(look: Look, light: boolean, before = "", asked = false) {
+	const lit = light ? lightLook(look.text, asked) : { text: look.text, picture: true };
+	const text = `${before}view ${look.view} · ${look.app} · ${look.title}\n${lit.text}`;
+	const pictures: Picture[] =
+		look.image === null || !lit.picture ? [] : [{ type: "image", data: look.image, mimeType: "image/jpeg" }];
 	return {
 		output: [{ type: "text" as const, text }, ...pictures],
 		structuredOutput: { text },
@@ -142,23 +157,33 @@ function shown(look: Look, before = "") {
 
 const TextAnswer = obj({ text: str() });
 
-function look(held: Held) {
+/** Whether a conversation's model reads slowly, as measured (`pace.ts`). */
+type Light = (conversation: Parameters<typeof conversationKey>[0]) => boolean;
+
+function look(held: Held, light: Light) {
 	return {
 		...defineTool({
 			name: LOOK,
 			description:
 				"Shows an app's front window on the user's Mac: a picture and its controls as [numbers]. Starts the app when " +
-				"it isn't running. `open` opens a web address in the app (a browser) first. Without `app`: the last one.",
-			parameters: obj({ app: opt(str({ max: 300 })), open: opt(str({ max: 4_000 })) }),
+				"it isn't running. `open` opens a web address in the app (a browser) first. Without `app`: the last one. " +
+				"`picture`: true for the picture where a look came without.",
+			parameters: obj({ app: opt(str({ max: 300 })), open: opt(str({ max: 4_000 })), picture: opt(bool()) }),
 			structuredOutputSchema: TextAnswer,
 			replay: "safe",
-			execute: async (args, _api, context) => shown(await chord((ctx) => used(held).see(args, ctx), context)),
+			execute: async ({ picture, ...args }, api, context) =>
+				shown(
+					await chord((ctx) => used(held).see(args, ctx), context),
+					light(api.conversationId),
+					"",
+					picture === true,
+				),
 		}),
 		direct: true as const,
 	};
 }
 
-function act(held: Held) {
+function act(held: Held, light: Light) {
 	return {
 		...defineTool({
 			name: ACT,
@@ -173,9 +198,9 @@ function act(held: Held) {
 				"person's yes.",
 			parameters: ActParameters,
 			structuredOutputSchema: TextAnswer,
-			execute: async (args, _api, context) => {
+			execute: async (args, api, context) => {
 				const done = await chord((ctx) => used(held).run({ ...args, steps: stepsOf(args.steps) }, ctx), context);
-				if (done.look !== null) return shown(done.look, `${done.report}\n\n`);
+				if (done.look !== null) return shown(done.look, light(api.conversationId), `${done.report}\n\n`);
 				return { output: [{ type: "text" as const, text: done.report }], structuredOutput: { text: done.report } };
 			},
 		}),

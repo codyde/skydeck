@@ -73,6 +73,7 @@ import { APP, FOLDER, haveHelper, helperInstalled, TEST } from "./helper-app.ts"
 import { type HudMessage, hud } from "./hud.ts";
 import { Work } from "./live.ts";
 import { Lookout, NOT_OFFERED } from "./lookout-contract.ts";
+import { LIGHT_TEXT } from "./pace.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { forgets, replaces, saysOutright } from "./preferences.ts";
 import { firstLine, lastRecap } from "./recaps.ts";
@@ -139,6 +140,10 @@ const FRESH =
 	/^(?:please )?(?:(?:start|open|begin|make)(?: up)? )?(?:a )?(?:new|fresh) (?:live session|skydeck (?:thread|session))[.!]?$/i;
 /** How long after they said it a send to a chat still is what they asked for. */
 const SEND_MS = 90_000;
+const GET_READY =
+	"Getting ready: there is nothing to do yet, so use no tools and answer only “…”. What the user says comes next.";
+/** How long a person's first words wait at most for a model to get ready. */
+const WARM_MS = 15_000;
 const MODEL_GONE = "Your chosen model isn't available. Pick one in Computer settings.";
 const SENDS = /\b(?:send|share|pass|post|put|give|forward|drop|add|tell|message)\b/i;
 const CHATS_MAX = 500;
@@ -210,6 +215,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				kept: join(FOLDER, `voice-${id}.json`),
 				socket: join(FOLDER, `${id}.sock`),
 				aside: join(FOLDER, `live-${id}.json`),
+				pace: join(FOLDER, `pace-${id}.json`),
 			};
 		};
 		const tell = (
@@ -526,6 +532,10 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			/** Undefined once it couldn't be opened: what is said goes to the main chat then. */
 			opening: Promise<ConversationKey | undefined>;
 			conversation: ConversationKey | undefined;
+			/** Its model is reading its instructions: what is said meanwhile waits for that, as it would anyway. */
+			warming?: Promise<void>;
+			/** Whether its model reads slowly, as measured before. */
+			slow?: boolean;
 			/** Its chosen model isn't offered: nothing said goes to any other. */
 			refused?: boolean;
 		};
@@ -533,13 +543,54 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 		/** Conversations whose summary is being written: no stop is meant for that. */
 		const summing = new Set<ConversationKey>();
 
-		/** A model a person chose may be one that loads at its first word: begun before they have said theirs. */
-		const warmUp = (session: SessionId, choice: ModelChoice) => {
+		/** How fast each model a person chose reads, as measured: kept, so it is measured once. */
+		const paces = (): Record<string, boolean> => {
+			try {
+				return JSON.parse(readFileSync(paths().pace, "utf8")) as Record<string, boolean>;
+			} catch {
+				return {};
+			}
+		};
+		/**
+		 * Readies a model a person chose before they have said their first words. One that reads slowly reads its
+		 * instructions now, by a turn of its own; what comes after goes on from there.
+		 */
+		const warmUp = async (session: SessionId, conversation: ConversationKey, choice: ModelChoice) => {
 			const began = Date.now();
-			asServer(async (ctx) => (await ctx.get(Lookout, { session })).ready({ choice }, ctx)).then(
-				() => log(`live model ready after ${since(began)}`),
-				(error: unknown) => log(`live model not warmed: ${codeOf(error)}`),
-			);
+			const key = `${choice.provider}/${choice.model}`;
+			const before = paces()[key];
+			const pace = (slow?: boolean) =>
+				asServer(async (ctx) =>
+					(await ctx.get(Lookout, { session })).pace({ choice, ...(slow === undefined ? {} : { slow }) }, ctx),
+				);
+			if (before !== undefined) await pace(before);
+			if (before !== false) {
+				const target = { session, conversation };
+				await asServer(async (ctx) =>
+					(await ctx.get(SessionControl, { session })).send(
+						{
+							...at(target),
+							text: GET_READY,
+							author: { kind: "plugin", plugin: skydeckPlugin.name, name: "Skydeck" },
+							requestId: randomUUID(),
+						},
+						ctx,
+					),
+				);
+				while (!ended && Date.now() - began < WARM_MS) {
+					await wait(150);
+					const { state, answers } = await stateOf(target);
+					if (state !== "working" && answers.some((each) => each.at >= began)) break;
+				}
+			}
+			log(`live model ready after ${since(began)}`);
+			if (before !== undefined) return;
+			// After what the person may be waiting for.
+			const measured = pace().then((slow) => {
+				writeFileSync(paths().pace, JSON.stringify({ ...paces(), [key]: slow }), { mode: 0o600 });
+				log(`live model reads ${slow ? "slowly: light screens" : "fast"}`);
+			});
+			measured.catch((error: unknown) => log(`live model not measured: ${codeOf(error)}`));
 		};
 
 		const openAside = (where: Promise<SessionId>): Aside => {
@@ -579,7 +630,12 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					log(
 						`live model: ${model === null ? "the session's own" : `${model.model}, ${model.thinking}`}${choice === null ? " (automatic)" : ""}`,
 					);
-					if (choice !== null) warmUp(session, choice);
+					if (choice !== null) {
+						mine.slow = paces()[`${choice.provider}/${choice.model}`] === true;
+						mine.warming = warmUp(session, conversation, choice).catch((error: unknown) =>
+							log(`live model not warmed: ${codeOf(error)}`),
+						);
+					}
 					return conversation;
 				});
 			};
@@ -913,7 +969,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			// A thought is let go at once; what is being opened gets a moment, then the agent looks for itself.
 			if (mine.acting) await Promise.race([mine.running, wait(SETTLE_MS)]);
 			if (mine.acting || mine.ahead === undefined) return "";
-			const { view, app, title, text } = mine.ahead;
+			const { view, app, title } = mine.ahead;
+			const text = live && aside?.slow === true ? mine.ahead.text.slice(0, LIGHT_TEXT) : mine.ahead.text;
 			return `\n<ahead>\n${mine.done.length === 0 ? "They spoke with this window in front:" : `While they spoke you ${mine.done.join(", then ")}. The window now:`}\nview ${view} · ${app} · ${title}\n${text}\n</ahead>`;
 		};
 
@@ -953,6 +1010,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					tell({ type: "status", mood: "problem", text: MODEL_GONE, for: 12 });
 					return;
 				}
+				await mine?.warming;
 				if (mine?.conversation !== undefined) keepAside(mine);
 				// Stopped while it was on its way: not said any more.
 				if (stops !== before) return;

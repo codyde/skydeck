@@ -33,6 +33,7 @@ import {
 	elementsAfter,
 	finding,
 	isDiff,
+	lean,
 	number,
 	readable,
 	readableChanges,
@@ -221,7 +222,7 @@ export class Desk {
 
 	#ahead(seen: Seen, tree: string): Ahead {
 		this.#keep(seen);
-		const words = readable(tree, seen.elements, seen.frame);
+		const words = lean(readable(tree, seen.elements, seen.frame));
 		return {
 			view: seen.view,
 			app: seen.app.name,
@@ -570,9 +571,9 @@ export class Desk {
 		throw new Refused(`${app.name} has no window open, and opening one didn't work.`);
 	}
 
-	/** Reads window `window`; one that shows Pi is refused: there the agent could answer its own questions. */
+	/** Reads window `window`; another app's that shows Pi is refused: there the agent could answer its own questions. */
 	async #readWindow(app: App, window: Window, picture: boolean, since: Seen | undefined): Promise<Read> {
-		if (/\bPi Roam\b/i.test(window.title)) throw new Refused(SHOWS_PI);
+		if (!isPi(app.bundle) && /\bPi Roam\b/i.test(window.title)) throw new Refused(SHOWS_PI);
 		const { structured: raw, image } = await this.#call("get_window_state", {
 			pid: window.pid,
 			window_id: window.id,
@@ -584,7 +585,7 @@ export class Desk {
 			max_image_dimension: 1280,
 			...(since === undefined ? {} : { since: since.view }),
 		});
-		if (/\bPi Roam\b/i.test(text(raw.window_title))) throw new Refused(SHOWS_PI);
+		if (!isPi(app.bundle) && /\bPi Roam\b/i.test(text(raw.window_title))) throw new Refused(SHOWS_PI);
 		const diff = since !== undefined && isDiff(raw);
 		const elements = elementsAfter(diff ? since.elements : undefined, raw);
 		if (isManagerPage(elements.values(), elements)) {
@@ -720,7 +721,7 @@ export class Desk {
 	async #whole(read: Read, mark: Shot["mark"]): Promise<Look> {
 		const pictured = read.image === undefined ? await this.#read(read.seen.app, true) : read;
 		const { seen, raw } = pictured;
-		const all = readable(text(raw.tree_markdown), seen.elements, seen.frame);
+		const all = lean(readable(text(raw.tree_markdown), seen.elements, seen.frame));
 		const words = all.length > TEXT_MAX ? `${all.slice(0, TEXT_MAX)}\n… cut: use the picture for the rest` : all;
 		return this.#look(pictured, words, mark, true);
 	}

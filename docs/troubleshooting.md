@@ -18,6 +18,7 @@ It is in the **⋯** menu beside **+ New**, not under **+ New** itself. If it is
 - Check that the app is under **Allowed apps**, or tell the agent to ask for it.
 - Password managers, System Settings, Keychain Access and Pi can't be allowed.
 - If it often clicks the wrong thing, try a model that can see pictures.
+- If a model on your own computer is slow to begin each request, see whether its server keeps earlier prompts in memory (a "prompt cache" or "prefix cache"), and let it keep more of them. An agent sends many short requests, and with few kept it reads its instructions anew each time.
 
 **It says an app has no window, or didn't do something.** The Deck says what was missed. For more, read the end of `~/Library/Application Support/Skydeck/events.log`: it has each step's kind, time and error, never what was on screen.
 

@@ -1,7 +1,8 @@
 // A window's text and elements as the agent gets them, on what the driver really answers (0.88.0, shortened).
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { changesOf, elementsAfter, finding, isDiff, readable, readableChanges } from "../screen.ts";
+import { isSlow, lightLook, unread } from "../pace.ts";
+import { changesOf, elementsAfter, finding, isDiff, lean, readable, readableChanges } from "../screen.ts";
 
 const row = (index: number, role: string, label: string, y = 10) => ({
 	element_index: index,
@@ -71,4 +72,30 @@ it("finds by words: exact first, never out of sight, and never guesses between t
 	assert.equal(typeof found === "string" ? found : found.index, 3);
 	assert.match(String(finding("far away", elements, WINDOW)), /nothing here says/);
 	assert.match(String(finding("clear", elements, WINDOW)), /several things say/);
+});
+
+it("gives a window with less to read, and all that says something", () => {
+	const tab = "A very long name of a page that goes on and on about what it holds and more";
+	const words = lean(
+		`- [1] Window "Mail"\n    - [2] Row\n      - [3] StaticText = "Invoice"\n    - Splitter\n    - [4] RadioButton "${tab}"\n    - [5] Cell (Unread)\nMenus: File, Edit`,
+	);
+	assert.deepEqual(words.split("\n"), [
+		'[1] Window "Mail"',
+		'   [3] StaticText = "Invoice"',
+		`  [4] RadioButton "${tab.slice(0, 69)}…"`,
+		"  [5] Cell (Unread)",
+		"Menus: File, Edit",
+	]);
+});
+
+it("spares a slow reader the picture unless it asks or the words tell too little", () => {
+	const many = Array.from({ length: 12 }, (_, at) => ` [${at}] Button "Item ${at}"`).join("\n");
+	assert.equal(lightLook(many, false).picture, false);
+	assert.match(lightLook(many, false).text, /`picture` true/);
+	assert.deepEqual(lightLook(many, true), { text: many, picture: true });
+	assert.equal(lightLook(" [1] Group (Canvas)", false).picture, true);
+	assert.ok(lightLook(`${many}\n${"x".repeat(9_000)}`, false).text.length < 6_300);
+	// As measured: a model on a Mac Studio, and two in the cloud, one with a slow line.
+	assert.ok(isSlow(330, 1_500) && !isSlow(450, 640) && !isSlow(1_900, 2_600));
+	assert.notEqual(unread(1), unread(2));
 });

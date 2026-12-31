@@ -22,6 +22,22 @@ check(near.learnt(certain: true) == -27, "further away now, and held: most of th
 for _ in 0..<10 { near.learn(-34) }
 check(near.learnt(certain: false)! > -29, "someone a little quieter hardly moves it")
 
+// One thing said loudly, then their usual voice again: it still counts, its quiet words too.
+var loudly = Near(level: -30)
+for _ in 0..<20 { loudly.learn(-20) }
+_ = loudly.learnt(certain: false)
+check(loudly.level == -30 && loudly.counts(-40, at: 0), "one loud sentence shuts nothing of theirs out")
+for _ in 0..<5 {
+	for _ in 0..<20 { loudly.learn(-22) }
+	_ = loudly.learnt(certain: false)
+}
+check(loudly.level == -22, "nearer from now on: learnt after a few")
+for _ in 0..<4 {
+	for _ in 0..<20 { loudly.learn(-31) }
+	_ = loudly.learnt(certain: false)
+}
+check(loudly.level == -31, "and back as soon")
+
 // Never told: a television talks first, then they do.
 var untold = Near(level: nil)
 for _ in 0..<20 { untold.learn(-36) }

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.21.0]
+
+- **Faster with models on your own computer.** Skydeck measures how fast the model you chose reads. A slow reader gets its instructions as you go live, and screens without the picture unless it asks for one. Any other model gets everything, as before.
+- Every model gets less to read per screen: no empty layout rows, shorter tab names.
+- **One loud sentence no longer makes your usual voice too quiet to hear.** Your level is now the middle of the last few things you said.
+- It hears "merged", "repository", "commit" and "branch" better.
+- **Steer Pi works in Pi's own window**: it was still refused there.
+- The log says why a step was refused.
+
 ## [0.20.0]
 
 - **Skydeck has its own group in the sidebar**: **Go live**, and under its fold **Session logs** with the newest sessions. It takes the place of the Skydeck folder's usual row; rename the folder and the new name shows there.

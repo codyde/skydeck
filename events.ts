@@ -13,6 +13,20 @@ export function log(what: string): void {
 	}
 }
 
+/** Why a step was refused, without the names in it. */
+const REASONS: readonly (readonly [RegExp, string])[] = [
+	[/no longer the current/, "old view"],
+	[/no element \[|something else since/, "no such number"],
+	[/nothing here says/i, "words not found"],
+	[/several things say/i, "words found twice"],
+	[/needs `|needs a|There is no step/, "step incomplete"],
+	[/Steer Pi|only a person|Only a person/, "a person's to do"],
+	[/password/i, "password"],
+	[/must approve/, "needs a yes"],
+	[/isn't allowed|never operated|shows Pi/, "app off limits"],
+	[/No app called/, "no such app"],
+];
+
 /** What went wrong as one of the driver's codes or a plain word: its message may name what was on the screen. */
 export function codeOf(error: unknown): string {
 	const message = error instanceof Error ? error.message : String(error);
@@ -21,5 +35,6 @@ export function codeOf(error: unknown): string {
 	if (/no window open/.test(message)) return "no window";
 	if (/call is in progress/i.test(message)) return "driver busy";
 	if (/in time/.test(message)) return "timeout";
+	for (const [words, says] of REASONS) if (words.test(message)) return says;
 	return "refused or failed";
 }

@@ -19,6 +19,7 @@ import { Beside, closeAside, mainModel, openAside, placeSummary, recent } from "
 import { DIRECTED, pick, SCOUTS } from "./choices.ts";
 import { Lookout, NOT_OFFERED } from "./lookout-contract.ts";
 import { KeptModels } from "./models-kept.ts";
+import { isSlow, setSlow, unread } from "./pace.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { isYes, KEEP_PROMPT, keepAsk } from "./preferences.ts";
 import { SCOUT_PROMPT } from "./scout.ts";
@@ -167,15 +168,26 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 					);
 					return { conversation, model: directed ?? main ?? null };
 				},
-				ready: async ({ choice }, ctx) => {
+				pace: async ({ choice, slow }, ctx) => {
+					if (slow !== undefined) {
+						setSlow(choice, slow);
+						return slow;
+					}
 					// Its conversation was just set to it, so the session holds it by now or in a moment.
 					const its = ({ id, provider }: AnyOf) =>
 						id === choice.model && (provider as string) === (choice.provider as string);
 					const now = await kept.with((each) => each.getModels().some(its));
 					const model = now?.getModels().find(its);
 					if (model === undefined) throw new Error("the model isn't held");
-					await answerOf(now, model, "Answer with one word.", "Ready?", READY_MS, ctx, 16);
-					return null;
+					const timed = async (ask: string) => {
+						const began = Date.now();
+						await answerOf(now, model, "Answer with one word.", ask, READY_MS, ctx, 16);
+						return Date.now() - began;
+					};
+					const seed = Date.now() % 100_000;
+					const found = isSlow(await timed(`${seed}. Ready?`), await timed(`${unread(seed)}\nReady?`));
+					setSlow(choice, found);
+					return found;
 				},
 				recent: async (ctx) => recent(beginning(), ctx),
 				tell: async (summed, ctx) => {

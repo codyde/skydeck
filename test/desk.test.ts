@@ -289,6 +289,7 @@ it("steers Pi only when a person let it, and never presses what is theirs there"
 	settings.full = true;
 	await assert.rejects(desk.see({ app: "Pi" }), /Steer Pi/);
 	settings = { ...settings, full: false, steer: true };
+	driver.title = "Pi Roam";
 	const { view } = await desk.see({ app: "Pi" });
 	settings.ask = "never";
 	// Nothing of theirs on this page: it writes and sends as in any app.
@@ -320,4 +321,10 @@ it("steers Pi only when a person let it, and never presses what is theirs there"
 	assert.equal(driver.sent.length, 3, "goes elsewhere in Pi");
 	settings.steer = false;
 	await assert.rejects(desk.see({}), /Steer Pi|isn't allowed/);
+});
+
+it("never reads Pi in another app's window, also when it may steer Pi", async () => {
+	settings.steer = true;
+	driver.title = "Pi Roam";
+	await assert.rejects(desk.see({ app: "Notes" }), /shows Pi/);
 });

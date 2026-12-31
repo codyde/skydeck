@@ -126,6 +126,28 @@ export function readable(tree: string, elements: Elements, window: Box | undefin
 	return lines.join("\n");
 }
 
+/** Parts that only hold others: without a name they say nothing. */
+const HOLDER = /^\s*- (?:\[\d+\] )?(?:Row|Cell|Column|List|Outline|Splitter|SplitGroup)\b(?!.*["(])/;
+const NAME_MAX = 70;
+
+/** The same text with less to read: shallow indents, no nameless holders, and long names of tabs and buttons cut. */
+export const lean = (words: string): string =>
+	words
+		.split("\n")
+		.filter((line) => !HOLDER.test(line))
+		.map((line) => {
+			const depth = /^\s*/.exec(line)![0].length;
+			const body = line.slice(depth).replace(/^- /, "");
+			const named = /^(?:\[\d+\] )?(?:RadioButton|Tab|Button|Link|MenuItem|PopUpButton)\b/.test(body);
+			const cut = named
+				? body.replace(/"([^"]*)"/, (whole, name: string) =>
+						name.length > NAME_MAX ? `"${name.slice(0, NAME_MAX - 1)}…"` : whole,
+					)
+				: body;
+			return `${" ".repeat(Math.min(Math.floor(depth / 2), 5))}${cut}`;
+		})
+		.join("\n");
+
 /** What changed, as a model reads it: without what is out of sight. */
 export function readableChanges(changes: string, elements: Elements, window: Box | undefined): string {
 	return changes

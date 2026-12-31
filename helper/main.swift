@@ -71,7 +71,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		escape.onOnce = { [weak self] in if let self, self.ears.listening, !self.live { self.forget() } }
 		escape.onTwice = { [weak self] in self?.stop() }
 		menu()
-		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.17.0"]) }
+		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.21.0"]) }
 		link.onClosed = { [weak self] in self?.quiet() }
 		link.onGone = { NSApp.terminate(nil) }
 		link.onMessage = { [weak self] in self?.told($0) }
