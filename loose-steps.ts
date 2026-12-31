@@ -5,19 +5,19 @@ import { arr, bool, num, obj, opt, type Static, str } from "@earendil-works/pi-r
 import type { Step } from "./contract.ts";
 
 export const LooseStep = obj({
-	do: str({ max: 60 }),
+	do: str(),
 	on: opt(num()),
-	find: opt(str({ max: 300 })),
+	find: opt(str()),
 	x: opt(num()),
 	y: opt(num()),
 	toX: opt(num()),
 	toY: opt(num()),
-	text: opt(str({ max: 20_000 })),
-	key: opt(str({ max: 40 })),
-	path: opt(arr(str({ max: 200 }))),
-	direction: opt(str({ max: 40 })),
+	text: opt(str()),
+	key: opt(str()),
+	path: opt(arr(str())),
+	direction: opt(str()),
 	amount: opt(num()),
-	button: opt(str({ max: 40 })),
+	button: opt(str()),
 	count: opt(num()),
 	gone: opt(bool()),
 	ms: opt(num()),
@@ -82,7 +82,7 @@ export function stepOf(loose: LooseStep): Step {
 				: undefined;
 	if (same === undefined)
 		throw new Error(
-			`There is no step “${loose.do}”. \`do\` is one of ${DOES.join(", ")}; a double-click is click with \`count\` 2, a right-click is click with \`button\` right.`,
+			`There is no step “${loose.do.slice(0, 60)}”. \`do\` is one of ${DOES.join(", ")}; a double-click is click with \`count\` 2, a right-click is click with \`button\` right.`,
 		);
 	const { on, x, y, toX, toY, find, text, key, path, direction, amount, button, count, gone, ms, front } = loose;
 	if (on !== undefined && (!Number.isInteger(on) || on < 0)) throw new Error("`on` is a [number] of the view.");

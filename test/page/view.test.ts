@@ -57,7 +57,9 @@ it("stops, resumes, and keeps what needs a yes", async (t) => {
 	await page.browser.wait(`document.querySelector('[data-skydeck-full="on"]') !== null`);
 	await page.browser.click("[data-skydeck-steer]");
 	await page.browser.wait(`document.querySelector('[data-skydeck-steer="on"]') !== null`);
-	await page.browser.wait('document.querySelector("[data-skydeck-model]") !== null');
+	await page.browser.wait(
+		`document.querySelector("[data-skydeck-model-menu]")?.options[0]?.textContent.startsWith("Default model")`,
+	);
 	// Shared by every chat: it offers the space, with its page.
 	await page.browser.wait('document.querySelector("[data-skydeck-space]") !== null');
 	const folder = process.env.SKYDECK_SHOTS;

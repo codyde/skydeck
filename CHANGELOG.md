@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.23.0]
+
+- **Default model** is the first entry of the model list, with the model it stands for now.
+- Fewer and shorter pauses: a short wait ends once the window has settled, a control that isn't there is given up on sooner, and a step an app only takes in front is taken there at once.
+- When the agent stops without a word, as when a small model writes a step nobody understands, it is told to go on. The Deck says **Still thinking…** when nothing new comes for a while.
+
 ## [0.22.3]
 
 - Turning on voice in a chat no longer moves it out of your Skydeck space, and its live sessions out of the list, without a word.

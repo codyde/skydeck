@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { beforeEach, it } from "node:test";
 import type { App, Ask, Step } from "../contract.ts";
 import { Desk, isStrip } from "../desk.ts";
+import { DriverError } from "../driver.ts";
 import { hud } from "../hud.ts";
 import { type FakeDriver, fakeDriver } from "./fake-driver.ts";
 
@@ -366,4 +367,29 @@ it("takes a new picture before a point, when the last read had none", async () =
 	});
 	assert.doesNotMatch(report, /FAILED/);
 	assert.ok(pictures.includes(false));
+});
+
+it("takes a step in front where the app takes none behind the others, and ends a short wait once the window is still", async () => {
+	settings.ask = "never";
+	const { view } = await desk.see({ app: "Notes" });
+	const call = driver.call.bind(driver);
+	const typed: (string | undefined)[] = [];
+	driver.call = async (tool, args) => {
+		if (tool !== "type_text") return call(tool, args);
+		const { delivery_mode } = args as { delivery_mode?: string };
+		typed.push(delivery_mode);
+		if (delivery_mode === undefined) throw new DriverError("background_unavailable: nothing was done");
+		return call(tool, args);
+	};
+	const began = Date.now();
+	const { report } = await desk.run({
+		view,
+		steps: [
+			{ do: "type", on: 3, text: "hi" },
+			{ do: "wait", ms: 1_200 },
+		],
+	});
+	assert.deepEqual(typed, [undefined, "foreground"]);
+	assert.match(report, /1\. type "hi".*in front\n2\. wait 1200 ms: done/);
+	assert.ok(Date.now() - began < 1_150, `${Date.now() - began} ms`);
 });
