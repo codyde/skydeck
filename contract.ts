@@ -346,7 +346,7 @@ const ComputerKindV7 = ComputerKindV6.evolve((e) =>
 );
 
 /** Version 8: whether agents may operate Pi's own window, and the model live sessions are had with. A person's to set. */
-export const ComputerKind = ComputerKindV7.evolve((e) =>
+const ComputerKindV8 = ComputerKindV7.evolve((e) =>
 	e
 		.addState("steer", bool())
 		.addState("model", union([ModelChoice, nul()]))
@@ -385,6 +385,69 @@ export const ComputerKind = ComputerKindV7.evolve((e) =>
 				"dropPreferences",
 				"setSteer",
 				"setModel",
+			],
+		}),
+);
+
+/** How a computer over SSH stands; `"none"`: it is this Mac. */
+export const RemoteState = oneOf(
+	"none",
+	"looking",
+	"unreachable",
+	"unsupported",
+	"notools",
+	"missing",
+	"installing",
+	"unreadable",
+	"locked",
+	"ready",
+);
+export type RemoteState = Static<typeof RemoteState>;
+
+/** Version 9: a computer over SSH. `host` is where it is (`""`: this Mac), for as long as it lives. */
+export const ComputerKind = ComputerKindV8.evolve((e) =>
+	e
+		.addState("host", str())
+		.addState("remote", RemoteState)
+		.addMethod("addRemote", obj({ host: str({ min: 1, max: 300 }) }), WorkspaceId)
+		.addMethod("fixRemote", obj({}), nul())
+		.changeTick("read", {
+			gives: [
+				"paused",
+				"ask",
+				"apps",
+				"shot",
+				"activity",
+				"full",
+				"voice",
+				"voiceNote",
+				"place",
+				"setup",
+				"recaps",
+				"preferences",
+				"steer",
+				"model",
+				"host",
+				"remote",
+			],
+		})
+		.changeTick("edit", {
+			gives: [
+				"control",
+				"setAsk",
+				"addApp",
+				"removeApp",
+				"setFull",
+				"setVoice",
+				"setUpSpace",
+				"installDriver",
+				"allowDriver",
+				"addPreference",
+				"dropPreferences",
+				"setSteer",
+				"setModel",
+				"addRemote",
+				"fixRemote",
 			],
 		}),
 );

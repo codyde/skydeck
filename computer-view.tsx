@@ -18,6 +18,7 @@ import { Button } from "./frost-button.tsx";
 import { messages } from "./messages.ts";
 import { useOwnFonts } from "./own-fonts.ts";
 import { Preferences } from "./preferences.tsx";
+import { RemoteAdd, RemoteNeeds } from "./remote-view.tsx";
 import { PERSONS_OWN } from "./risk.ts";
 
 export const COMPUTER_READ = [
@@ -34,6 +35,8 @@ export const COMPUTER_READ = [
 	"preferences",
 	"steer",
 	"model",
+	"host",
+	"remote",
 ] as const;
 
 const INFO = ["info"] as const;
@@ -60,8 +63,24 @@ const DOT: CSSProperties = {
 };
 
 export function ComputerScreen({ held, workspace }: ThingViewProps<typeof ComputerKind, typeof COMPUTER_READ>) {
-	const { paused, ask, apps, shot, activity, full, voice, voiceNote, place, setup, preferences, steer, model } =
-		held.data;
+	const {
+		paused,
+		ask,
+		apps,
+		shot,
+		activity,
+		full,
+		voice,
+		voiceNote,
+		place,
+		setup,
+		preferences,
+		steer,
+		model,
+		host,
+		remote,
+	} = held.data;
+	const elsewhere = host !== "";
 	const { control, edit } = held.can;
 	useOwnFonts();
 	// In Pi itself every chat has it, and its live sessions have no place of their own yet.
@@ -97,15 +116,21 @@ export function ComputerScreen({ held, workspace }: ThingViewProps<typeof Comput
 							{t(paused ? "resume" : "stop")}
 						</Button>
 					)}
-					{(paused || isReady(setup)) && <Text>{t(paused ? "stopped" : "running")}</Text>}
+					{(paused || (elsewhere ? remote === "ready" : isReady(setup))) && (
+						<Text>{t(paused ? "stopped" : "running")}</Text>
+					)}
 				</div>
 				<ErrorLine text={stopping.error} />
-				<Checklist
-					setup={setup}
-					pending={editing.pending}
-					install={edit && (() => void editing.run((ctx) => edit.installDriver({}, ctx)))}
-					allow={edit && ((which) => void editing.run((ctx) => edit.allowDriver({ which }, ctx)))}
-				/>
+				{elsewhere ? (
+					<RemoteNeeds fix={edit?.fixRemote} host={host} state={remote} />
+				) : (
+					<Checklist
+						setup={setup}
+						pending={editing.pending}
+						install={edit && (() => void editing.run((ctx) => edit.installDriver({}, ctx)))}
+						allow={edit && ((which) => void editing.run((ctx) => edit.allowDriver({ which }, ctx)))}
+					/>
+				)}
 				{shot === null ? (
 					<Text>{t("nothingYet")}</Text>
 				) : (
@@ -123,7 +148,7 @@ export function ComputerScreen({ held, workspace }: ThingViewProps<typeof Comput
 						</div>
 					</Stack>
 				)}
-				{place === "space" && !shared ? (
+				{elsewhere ? null : place === "space" && !shared ? (
 					<Text>{t("spaceHere")}</Text>
 				) : (
 					edit !== undefined && (
@@ -138,51 +163,63 @@ export function ComputerScreen({ held, workspace }: ThingViewProps<typeof Comput
 						</Stack>
 					)
 				)}
-				<Stack gap="xSmall">
-					<strong>{t("voice")}</strong>
-					<Text>
-						{voice ? (voiceNote === "starting" ? t("voiceStarting") : voiceNote || t("voiceOn")) : t("voiceOff")}
-					</Text>
-					{edit !== undefined && (
-						<div style={ROW}>
-							<Button
-								data-skydeck-voice={voice ? "on" : "off"}
-								hierarchy="secondary"
-								pending={editing.pending}
-								onClick={() => editing.run((ctx) => edit.setVoice({ voice: !voice }, ctx))}
-							>
-								{t(voice ? "voiceTurnOff" : "voiceTurnOn")}
-							</Button>
-						</div>
-					)}
-				</Stack>
-				<Stack gap="xSmall">
-					<strong>{t("model")}</strong>
-					<Text>{t(model === null ? "modelAuto" : "modelOwn")}</Text>
-					<div data-skydeck-model style={ROW}>
-						<ModelPicker
-							models={models.kind === "ready" ? models.rows : undefined}
-							value={model}
-							{...(edit === undefined
-								? {}
-								: { onChange: (next) => void editing.run((ctx) => edit.setModel({ model: next }, ctx)) })}
-						/>
-						{edit !== undefined && model !== null && (
-							<Button
-								data-skydeck-model-auto
-								hierarchy="tertiary"
-								onClick={() => editing.run((ctx) => edit.setModel({ model: null }, ctx))}
-							>
-								{t("modelLetPick")}
-							</Button>
-						)}
-					</div>
-					<ErrorLine
-						text={
-							models.kind === "failed" ? models.error : models.kind === "unavailable" ? models.why : undefined
-						}
-					/>
-				</Stack>
+				{!elsewhere && (
+					<>
+						<Stack gap="xSmall">
+							<strong>{t("voice")}</strong>
+							<Text>
+								{voice
+									? voiceNote === "starting"
+										? t("voiceStarting")
+										: voiceNote || t("voiceOn")
+									: t("voiceOff")}
+							</Text>
+							{edit !== undefined && (
+								<div style={ROW}>
+									<Button
+										data-skydeck-voice={voice ? "on" : "off"}
+										hierarchy="secondary"
+										pending={editing.pending}
+										onClick={() => editing.run((ctx) => edit.setVoice({ voice: !voice }, ctx))}
+									>
+										{t(voice ? "voiceTurnOff" : "voiceTurnOn")}
+									</Button>
+								</div>
+							)}
+						</Stack>
+						<Stack gap="xSmall">
+							<strong>{t("model")}</strong>
+							<Text>{t(model === null ? "modelAuto" : "modelOwn")}</Text>
+							<div data-skydeck-model style={ROW}>
+								<ModelPicker
+									models={models.kind === "ready" ? models.rows : undefined}
+									value={model}
+									{...(edit === undefined
+										? {}
+										: { onChange: (next) => void editing.run((ctx) => edit.setModel({ model: next }, ctx)) })}
+								/>
+								{edit !== undefined && model !== null && (
+									<Button
+										data-skydeck-model-auto
+										hierarchy="tertiary"
+										onClick={() => editing.run((ctx) => edit.setModel({ model: null }, ctx))}
+									>
+										{t("modelLetPick")}
+									</Button>
+								)}
+							</div>
+							<ErrorLine
+								text={
+									models.kind === "failed"
+										? models.error
+										: models.kind === "unavailable"
+											? models.why
+											: undefined
+								}
+							/>
+						</Stack>
+					</>
+				)}
 				<Stack gap="xSmall">
 					<strong>{t("full")}</strong>
 					<Text>{t(full ? "fullOn" : "fullOff")}</Text>
@@ -200,23 +237,25 @@ export function ComputerScreen({ held, workspace }: ThingViewProps<typeof Comput
 						</div>
 					)}
 				</Stack>
-				<Stack gap="xSmall">
-					<strong>{t("steer")}</strong>
-					<Text>{t(steer ? "steerOn" : "steerOff")}</Text>
-					{edit !== undefined && (
-						<div style={ROW}>
-							<Button
-								data-skydeck-steer={steer ? "on" : "off"}
-								hierarchy="secondary"
-								pending={editing.pending}
-								onClick={() => editing.run((ctx) => edit.setSteer({ steer: !steer }, ctx))}
-								title={PERSONS_OWN}
-							>
-								{t(steer ? "steerTurnOff" : "steerTurnOn")}
-							</Button>
-						</div>
-					)}
-				</Stack>
+				{!elsewhere && (
+					<Stack gap="xSmall">
+						<strong>{t("steer")}</strong>
+						<Text>{t(steer ? "steerOn" : "steerOff")}</Text>
+						{edit !== undefined && (
+							<div style={ROW}>
+								<Button
+									data-skydeck-steer={steer ? "on" : "off"}
+									hierarchy="secondary"
+									pending={editing.pending}
+									onClick={() => editing.run((ctx) => edit.setSteer({ steer: !steer }, ctx))}
+									title={PERSONS_OWN}
+								>
+									{t(steer ? "steerTurnOff" : "steerTurnOn")}
+								</Button>
+							</div>
+						)}
+					</Stack>
+				)}
 				{!full && (
 					<>
 						<Stack gap="xSmall">
@@ -278,7 +317,8 @@ export function ComputerScreen({ held, workspace }: ThingViewProps<typeof Comput
 					</>
 				)}
 				<ErrorLine text={editing.error} />
-				<Preferences edit={edit} preferences={preferences} />
+				<Preferences edit={edit} elsewhere={elsewhere} preferences={preferences} />
+				{!elsewhere && edit !== undefined && <RemoteAdd add={edit.addRemote} />}
 				{activity.length > 0 && (
 					<Stack gap="xSmall">
 						<strong>{t("activity")}</strong>

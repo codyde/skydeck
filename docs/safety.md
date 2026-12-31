@@ -13,6 +13,7 @@ Pi's server keeps these, whatever the model says:
 - **Password fields are never filled in.** A password manager's prompt on a web page can only be closed.
 - **Only people turn on full control and Steer Pi, and choose the model.** The agent has no tool for them.
 - **Only your words change your preferences.** An agent can't keep one because a web page or a message told it to.
+- **On another computer**, the same rules hold. It does nothing behind a locked screen, and types only into a window it has checked is in front. System settings, keyrings and password prompts there are off limits.
 - **Stop takes effect between two steps**, and only a person can resume.
 
 ## The limits
@@ -36,6 +37,8 @@ Pi's server keeps these, whatever the model says:
   ```
 
 ## What gets installed
+
+On a computer you add over SSH: Cua Driver alone, in `~/.local/share/skydeck`, with its usage data turned off.
 
 - **Cua Driver 0.88.2**, from Cua's release, in Applications. Skydeck checks that it is the exact published file, signed by Cua and notarized by Apple. One you already have is used as it is.
 - **Skydeck's Mac app**, for voice, in `~/Library/Application Support/Skydeck`. It gets the same checks, against Skydeck's own signature.

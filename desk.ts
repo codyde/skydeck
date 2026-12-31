@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import type { Ahead, App, Ask, Entry, Look, RunArgs, Shot, Step } from "./contract.ts";
 import type { Driver } from "./driver.ts";
 import { codeOf } from "./events.ts";
-import { hud } from "./hud.ts";
+import { hud as deck } from "./hud.ts";
 import {
 	describe,
 	type Element,
@@ -44,6 +44,8 @@ import {
 
 /** What a desk reads and writes outside itself. */
 export type DeskParts = {
+	/** Whether it is another computer than this Mac. */
+	readonly elsewhere?: () => boolean;
 	readonly driver: Driver;
 	/** Names the driver's session (its cursor and its snapshots). */
 	readonly session: string;
@@ -112,8 +114,14 @@ const why = (error: unknown) => (error instanceof Error ? error.message : String
 /** Roles whose click some apps ignore in the background: tried again in front when nothing happened. */
 const SHY = /^AX(StaticText|Row|Cell|Group|Image|OutlineRow)$/;
 
+const NO_DECK = { tell: () => undefined, used: () => undefined, on: false, turn: 0 } as const;
+
 export class Desk {
 	readonly #parts: DeskParts;
+	/** What this Mac shows of the work; of another computer's nothing: its windows aren't on this screen. */
+	get #hud(): Pick<typeof deck, "tell" | "used" | "on" | "turn"> {
+		return this.#parts.elsewhere?.() === true ? NO_DECK : deck;
+	}
 	#seen: Seen | undefined;
 	#lines = 0;
 	#stops = 0;
@@ -135,7 +143,7 @@ export class Desk {
 		return this.#inTurn(async () => {
 			this.#checkRunning();
 			const app = await this.#allowedApp(args.app);
-			hud.tell({ type: "status", mood: "acting", text: `Looking at ${app.name}` });
+			this.#hud.tell({ type: "status", mood: "acting", text: `Looking at ${app.name}` });
 			if (args.open !== undefined) {
 				if (!/^https?:\/\//i.test(args.open)) throw new Refused("`open` takes an http or https address.");
 				await this.#openIn(app, args.open);
@@ -246,7 +254,7 @@ export class Desk {
 		const elements = [...seen.elements.values()];
 		const steps = args.steps.map((step) => this.#aimed(step, seen) ?? step);
 		const because = reasonToAsk(full ? "never" : ask, steps, elements, seen.app.bundle, args.sensitive === true);
-		if (because !== "") hud.tell({ type: "status", mood: "waiting", text: "Needs your yes" });
+		if (because !== "") this.#hud.tell({ type: "status", mood: "waiting", text: "Needs your yes" });
 		return {
 			app: seen.app.name,
 			steps: steps.map((step) => describe(step, elements)).join(", then ") + this.#written(steps, seen),
@@ -316,7 +324,7 @@ export class Desk {
 				try {
 					if (stopped()) throw new Stopped();
 					if (asked.do === "until") {
-						hud.tell({ type: "status", mood: "acting", text: capital(words) });
+						this.#hud.tell({ type: "status", mood: "acting", text: capital(words) });
 						const { seen, met } = await this.#until(asked, now, base, stopped);
 						now = seen;
 						dirty = false;
@@ -345,7 +353,7 @@ export class Desk {
 						);
 						break;
 					}
-					hud.tell({ type: "status", mood: "acting", text: capital(words) });
+					this.#hud.tell({ type: "status", mood: "acting", text: capital(words) });
 					// A step may have opened another window: the person sees that one too.
 					await this.#raise(now.window);
 					this.#ring(step, now);
@@ -390,7 +398,7 @@ export class Desk {
 			try {
 				const after = await this.#settled(await this.#again(base, base), 0, SETTLE_MAX_MS);
 				const look = await this.#after(args.view === undefined ? undefined : base, after.seen, mark);
-				hud.tell({ type: "status", mood: "thinking", text: "Thinking…" });
+				this.#hud.tell({ type: "status", mood: "thinking", text: "Thinking…" });
 				return { report: report.join("\n"), look };
 			} catch (error) {
 				report.push(`Couldn't look afterwards: ${why(error)}`);
@@ -527,6 +535,7 @@ export class Desk {
 
 	/** The app's front window, if it has one. */
 	async #front(app: App): Promise<Window | undefined> {
+		if (this.#parts.driver.windows !== undefined) return (await this.#parts.driver.windows(app.bundle))[0];
 		const { pids } = await this.#running(app);
 		const found = await Promise.all(
 			pids.map(async (pid) => rows((await this.#call("list_windows", { pid })).structured.windows)),
@@ -746,21 +755,22 @@ export class Desk {
 	 * window over stays where they put it. The steps don't need it: a window that won't come is worked in all the same.
 	 */
 	async #raise(window: Window): Promise<void> {
-		hud.used();
-		if (this.#raised.id === window.id && this.#raised.turn === hud.turn) return;
-		this.#raised = { id: window.id, turn: hud.turn };
-		hud.tell({ type: "window", id: window.id });
+		this.#hud.used();
+		if (this.#raised.id === window.id && this.#raised.turn === this.#hud.turn) return;
+		this.#raised = { id: window.id, turn: this.#hud.turn };
+		this.#hud.tell({ type: "window", id: window.id });
 		await this.#call("bring_to_front", { pid: window.pid, window_id: window.id }).catch(() => undefined);
 	}
 
 	/** Draws around what a step acts on, while the Mac shows it. */
 	#ring(step: Step, seen: Seen): void {
-		if (!hud.on || !(step.do === "click" || step.do === "type" || step.do === "set" || step.do === "point")) return;
+		if (!this.#hud.on || !(step.do === "click" || step.do === "type" || step.do === "set" || step.do === "point"))
+			return;
 		const box = targetOf(step, [...seen.elements.values()])?.screen ?? pointOf(step, seen);
 		if (box === undefined) return;
 		const pointed = step.do === "point";
-		if (pointed) hud.used(true);
-		hud.tell({ type: "ring", ...box, ...(pointed ? { label: step.text ?? "" } : {}), for: pointed ? 6 : 0.6 });
+		if (pointed) this.#hud.used(true);
+		this.#hud.tell({ type: "ring", ...box, ...(pointed ? { label: step.text ?? "" } : {}), for: pointed ? 6 : 0.6 });
 	}
 
 	/** Takes one step; answers what the driver says of its effect. */
@@ -769,8 +779,7 @@ export class Desk {
 			await pause(Math.min(step.ms ?? 500, 5_000));
 			return "done";
 		}
-		if (step.do === "point")
-			return hud.on ? "shown on the screen" : "not shown: voice is off, so nothing draws there";
+		if (step.do === "point") return this.#hud.on ? "shown on the screen" : "not shown: nothing draws on that screen";
 		const { pid, id: window_id } = seen.window;
 		const target = step.on === undefined ? undefined : seen.elements.get(step.on);
 		const at =

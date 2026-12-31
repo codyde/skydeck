@@ -17,7 +17,19 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import { Ahead, App, Ask, ComputerId, ComputerKind, Entry, METHODS, Preference, Recap, Shot } from "./contract.ts";
+import {
+	Ahead,
+	App,
+	Ask,
+	ComputerId,
+	ComputerKind,
+	Entry,
+	METHODS,
+	Preference,
+	Recap,
+	RemoteState,
+	Shot,
+} from "./contract.ts";
 import { Desk, Refused } from "./desk.ts";
 import { type Driver, DriverError } from "./driver.ts";
 import { codeOf, log } from "./events.ts";
@@ -25,7 +37,9 @@ import { hud } from "./hud.ts";
 import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { clean, isSecret } from "./preferences.ts";
+import { fix, lookAt } from "./remote.ts";
 import { isPi } from "./risk.ts";
+import { isHost } from "./ssh.ts";
 
 const Stored = obj({ paused: bool(), ask: Ask, apps: arr(App) });
 type Stored = Static<typeof Stored>;
@@ -60,9 +74,15 @@ export const Preferences = skydeckPlugin.thingValue(ComputerKind, "preferences",
 	empty: [],
 });
 const PREFERENCES_MAX = 50;
+/** How often a computer over SSH is looked at: while something is missing, and once it has all. */
+const REMOTE_MS = 6_000;
+const REMOTE_READY_MS = 60_000;
 
 /** Whether a person let agents operate Pi's own window: off until they do. */
 export const Steer = skydeckPlugin.thingValue(ComputerKind, "steer", { version: 1, schema: bool(), empty: false });
+
+/** Where the computer is, as `ssh` takes it; `""`: this Mac. Set once, as it is made. */
+export const Host = skydeckPlugin.thingValue(ComputerKind, "host", { version: 1, schema: str(), empty: "" });
 
 /** The model a person chose for live sessions; none: Skydeck picks. */
 const Chosen = obj({ choice: union([ModelChoice, nul()]) });
@@ -88,6 +108,11 @@ export const Work = skydeckPlugin.local("work", {
 		shot: union([Shot, nul()]),
 		activity: arr(Entry),
 		full: bool(),
+		host: str(),
+		remote: RemoteState,
+		/** Makes it a computer over SSH: only one just made (`pilot.ts`). */
+		setHost: method(obj({ host: str() })),
+		fixRemote: method(),
 		steer: bool(),
 		model: union([ModelChoice, nul()]),
 		setSteer: method(obj({ steer: bool() })),
@@ -109,31 +134,73 @@ export const Work = skydeckPlugin.local("work", {
 });
 
 /** Serves `Work` on `host`, each with a driver of `makeDriver`'s. */
-export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Driver): void {
+export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: (host: string) => Driver): void {
 	host.serve(Work, ({ computer }, self) => {
 		const settings = Settings.at(self, computer);
 		const full = Full.at(self, computer);
 		const steer = Steer.at(self, computer);
+		const host = Host.at(self, computer);
+		const remote = self.writable<RemoteState>("looking");
 		const model = Model.at(self, computer);
 		const recaps = Recaps.at(self, computer);
 		const preferences = Preferences.at(self, computer);
 		const shot = self.writable<Shot | null>(null);
 		const activity = self.writable<readonly Entry[]>([]);
-		const driver = self.open(
-			async () => ({ driver: makeDriver(), unstop: hud.onStop(() => desk.stop()) }),
-			(opened) => {
-				opened.unstop();
-				opened.driver.close();
+		/** Made at its first use: where the computer is is known then. */
+		let made: Driver | undefined;
+		const driver = () => {
+			made ??= makeDriver(host.value.value);
+			return made;
+		};
+		let closed = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const installing = () => remote.value === "installing";
+		const look = async () => {
+			clearTimeout(timer);
+			if (closed) return;
+			// As it opens, what is stored isn't there yet.
+			const at = (host.value as { readonly value: string } | undefined)?.value;
+			if (at === undefined) {
+				timer = setTimeout(() => void look(), 100);
+				return;
+			}
+			if (at === "") return;
+			if (!installing()) {
+				const found = await lookAt(at).catch((): RemoteState => "unreachable");
+				if (closed) return;
+				if (!installing() && remote.value !== found) {
+					remote.set(found);
+					log(`over SSH: ${found}`);
+				}
+			}
+			clearTimeout(timer);
+			timer = setTimeout(() => void look(), remote.value === "ready" ? REMOTE_READY_MS : REMOTE_MS);
+		};
+		self.open(
+			async () => {
+				// Beside: a computer opens without waiting for it.
+				void look();
+				return hud.onStop(() => desk.stop());
+			},
+			(unstop) => {
+				closed = true;
+				clearTimeout(timer);
+				unstop();
+				made?.close();
 			},
 		);
 		const desk = new Desk({
 			driver: {
-				call: (tool, args) => driver.value.driver.call(tool, args),
-				open: (bundle, how) => driver.value.driver.open(bundle, how),
-				running: (bundle) => driver.value.driver.running(bundle),
-				front: () => driver.value.driver.front(),
+				call: (tool, args) => driver().call(tool, args),
+				open: (bundle, how) => driver().open(bundle, how),
+				running: (bundle) => driver().running(bundle),
+				front: () => driver().front(),
+				get windows() {
+					return driver().windows;
+				},
 				close: () => undefined,
 			},
+			elsewhere: () => host.value.value !== "",
 			session: `skydeck-${computer}`,
 			settings: () => ({ ...settings.value.value, full: full.value.value, steer: steer.value.value }),
 			show: (next) => shot.set(next),
@@ -165,6 +232,35 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Dr
 			ask: self.derive([settings.value], ([value]) => value.ask),
 			apps: self.derive([settings.value], ([value]) => value.apps),
 			full: self.derive([full.value], ([value]) => value),
+			host: self.derive([host.value], ([value]) => value),
+			remote: self.derive([host.value, remote], ([at, state]) => (at === "" ? "none" : state)),
+			setHost: async ({ host: at }, ctx) => {
+				if (!isHost(at))
+					throw invalid("args", "skydeck: no SSH host", { message: messages.message("remoteNoHost") });
+				if (host.value.value !== "") throw invalid("args", "skydeck: it has its place already");
+				await host.update(() => at, ctx);
+				void look();
+				return null;
+			},
+			fixRemote: async () => {
+				const [at, state] = [host.value.value, remote.value];
+				if (at === "" || (state !== "missing" && state !== "unreadable")) {
+					await look();
+					return null;
+				}
+				remote.set("installing");
+				try {
+					await fix(at, state);
+					log(`over SSH: ${state === "missing" ? "Cua Driver installed" : "accessibility restarted"}`);
+				} catch (error) {
+					console.warn("skydeck: the computer over SSH wasn't set up", error);
+					throw invalid("args", "skydeck: it didn't work there", { message: messages.message("remoteFailed") });
+				} finally {
+					remote.set("looking");
+					await look();
+				}
+				return null;
+			},
 			steer: self.derive([steer.value], ([value]) => value),
 			model: self.derive([model.value], ([value]) => value.choice),
 			recaps: self.derive([recaps.value], ([value]) => value),

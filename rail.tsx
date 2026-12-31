@@ -2,7 +2,7 @@
 // sessions. The rows are Pi's own, so their menus work as everywhere; the folder's usual row among the places is hidden,
 // as this one stands for it. Without a Skydeck space nothing shows, and any further ones stay folders.
 import { SideNavigation } from "@earendil-works/elanor-react";
-import { bool, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { bool, idOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import {
 	ChevronRightIcon,
@@ -15,6 +15,8 @@ import {
 	useLinks,
 	useMessages,
 	usePageSlot,
+	useThing,
+	useThings,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	type CodingRailSection,
@@ -23,7 +25,7 @@ import {
 	RailRowView,
 } from "@earendil-works/pi-roam/v1/web/coding";
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { HomeView, Space, VoicePage } from "./contract.ts";
+import { ComputerKind, HomeView, Space, VoicePage } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import styles from "./rail.module.css";
@@ -52,10 +54,10 @@ export const SKYDECK_SECTION: CodingRailSection = {
 function SkydeckRail({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
 	const answer = model.source.useLevel(root, model.rootPath);
 	const voice = useHeld(VoicePage, NOWHERE, VOICE);
-	const [old, setOld] = useState<ReadonlySet<WorkspaceId>>(new Set());
+	const [ours, setOurs] = useState<ReadonlySet<WorkspaceId>>(new Set());
 	const found = useCallback(
 		(space: WorkspaceId, is: boolean) =>
-			setOld((now) => {
+			setOurs((now) => {
 				if (now.has(space) === is) return now;
 				const next = new Set(now);
 				if (is) next.add(space);
@@ -65,7 +67,8 @@ function SkydeckRail({ root, model }: { readonly root: WorkspaceId; readonly mod
 		[],
 	);
 	const places = answer.kind === "ready" ? model.level(answer.value).places.filter(isPlace) : [];
-	const spaces = places.filter(({ workspaceKind, workspace }) => workspaceKind === Space.name || old.has(workspace));
+	// Its own spaces say so once their computer is known: one over SSH stays a folder, as nobody goes live there.
+	const spaces = places.filter(({ workspace }) => ours.has(workspace));
 	const talks = voice.kind === "ready" ? voice.held.data.space : "";
 	const row = spaces.find(({ workspace }) => workspace === talks) ?? spaces[0];
 	return (
@@ -74,6 +77,11 @@ function SkydeckRail({ root, model }: { readonly root: WorkspaceId; readonly mod
 				.filter(({ workspaceKind }) => workspaceKind === Project.name)
 				.map(({ workspace }) => (
 					<IsOld found={found} key={workspace} model={model} space={workspace} />
+				))}
+			{places
+				.filter(({ workspaceKind }) => workspaceKind === Space.name)
+				.map(({ workspace }) => (
+					<IsHere found={found} key={workspace} space={workspace} />
 				))}
 			{row !== undefined && <Group key={row.workspace} model={model} row={row} voice={voice} />}
 		</>
@@ -95,6 +103,33 @@ function IsOld({
 	useEffect(() => {
 		if (opens !== undefined) found(space, opens?.kind === "view" && opens.view === HomeView);
 	}, [opens, found, space]);
+	useEffect(() => () => found(space, false), [found, space]);
+	return null;
+}
+
+const HOST = ["host"] as const;
+
+/** Says whether a space's computer is this Mac. */
+function IsHere({
+	space,
+	found,
+}: {
+	readonly space: WorkspaceId;
+	readonly found: (space: WorkspaceId, is: boolean) => void;
+}) {
+	const things = useThings(space, { kind: ComputerKind, from: "here" });
+	const row = things.kind === "ready" ? things.rows[0] : undefined;
+	const hold = useThing(ComputerKind, space, row === undefined ? undefined : idOf(ComputerKind, row), HOST);
+	// Without a computer it is still the space it was made as.
+	const here =
+		hold.kind === "ready"
+			? hold.held.data.host === ""
+			: things.kind === "ready" && row === undefined
+				? true
+				: undefined;
+	useEffect(() => {
+		if (here !== undefined) found(space, here);
+	}, [here, found, space]);
 	useEffect(() => () => found(space, false), [found, space]);
 	return null;
 }

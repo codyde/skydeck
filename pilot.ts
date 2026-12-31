@@ -70,14 +70,17 @@ import {
 } from "./contract.ts";
 import { codeOf, log } from "./events.ts";
 import { APP, FOLDER, haveHelper, helperInstalled, TEST } from "./helper-app.ts";
+import { hostName } from "./host-name.ts";
 import { type HudMessage, hud } from "./hud.ts";
 import { Work } from "./live.ts";
 import { Lookout, NOT_OFFERED } from "./lookout-contract.ts";
+import { messages } from "./messages.ts";
 import { LIGHT_TEXT } from "./pace.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { forgets, replaces, saysOutright } from "./preferences.ts";
 import { firstLine, lastRecap } from "./recaps.ts";
 import { appSaid, mayOpen, scoutAsk, scoutStep, siteSaid } from "./scout.ts";
+import { isHost, runOn } from "./ssh.ts";
 import { isStandIn, standIn, titleAsk } from "./titles.ts";
 import { mended, type OwnWords, ownWords, vocabulary } from "./words.ts";
 
@@ -107,6 +110,8 @@ export const Pilot = skydeckPlugin.local("pilot", {
 		turnOff: method(obj({ computer: ComputerId })),
 		/** Makes Skydeck's own space for an owner, moves computer `from`'s choices and the voice there; its id. */
 		setUpSpace: method(obj({ from: ComputerId, person: PersonId, name: str() }), WorkspaceId),
+		/** Makes a Skydeck space whose computer is `host`, over SSH; its id. */
+		addRemote: method(obj({ host: str(), person: PersonId }), WorkspaceId),
 		/** Sends words to a chat of the voice's person by its name, when they just said so. */
 		sendTo: method(obj({ computer: ComputerId, chat: str(), text: str() }), obj({ chat: str() })),
 		/** Remembers how voice's person likes something, or forgets some of it by number, when they just said so. */
@@ -1400,6 +1405,26 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					writeFileSync(paths().kept, JSON.stringify(next), { mode: 0o600 });
 				}
 				log("space set up");
+				return space;
+			},
+			addRemote: async ({ host: at, person }, ctx) => {
+				if (!isHost(at))
+					throw invalid("args", "skydeck: no SSH host", { message: messages.message("remoteNoHost") });
+				// Called what it calls itself, where it answers.
+				const own = await runOn(at, "uname -n", 8_000);
+				const name = own.code === 0 && /^[\w.-]{1,60}$/.test(own.out.trim()) ? own.out.trim() : hostName(at);
+				const things = await ctx.get(Things, {});
+				const pi = await things.pi({}, ctx);
+				const { workspace: space } = await makeWorkspace(
+					things,
+					Space,
+					{ workspace: pi, name, input: {}, by: { kind: "person", person } },
+					ctx,
+				);
+				const list = await ctx.get(ThingsList, { workspace: space, kind: ComputerKind.name, from: "here" });
+				const { rows } = await until(list.list, (each) => each.rows.length > 0, ctx);
+				await (await ctx.get(Work, { computer: idOf(ComputerKind, rows[0]!)! })).setHost({ host: at }, ctx);
+				log("a computer over SSH added");
 				return space;
 			},
 			remember: async ({ computer, add, remove }, ctx) => {

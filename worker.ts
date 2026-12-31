@@ -42,6 +42,7 @@ import {
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { AllowApp, AllowSteps, ComputerId, ComputerKind, type Look } from "./contract.ts";
+import { hostName } from "./host-name.ts";
 import { LENDING, serveLookout } from "./lookout.ts";
 import { LooseStep, stepsOf } from "./loose-steps.ts";
 import { lightLook, slowOf } from "./pace.ts";
@@ -70,6 +71,10 @@ const HOW = `You can see and operate apps on the user's Mac with ${LOOK}, ${ACT}
 /** What the prompt says of permission: the gate as it is now, or what full control leaves to the agent's judgement. */
 const ASKING = `- Set \`sensitive: true\` when steps send, buy, share, delete or can't be undone. A person is asked; a "no" is final: don't try another way.`;
 const FULL = `- The user gave you full control: use any app without asking and finish the task in one go (${ASK_APP} is not needed). Nothing stops a wrong step now, so keep to what they asked for: send, buy, share or delete only when the task calls for it, and open no more private content than it needs.`;
+
+/** What is different on a computer over SSH. */
+const elsewhere = (host: string) =>
+	`- This computer isn't the user's Mac: it is ${hostName(host)}, a Linux desktop (Omarchy, with Hyprland) reached over SSH. Read "Mac" above as that. Your files and commands are elsewhere, not on it. Its shortcuts use ctrl (ctrl+l, ctrl+t) and there is no menu bar. A window that says nothing of its controls, like a terminal, is worked by its picture with \`x\` and \`y\`. When its screen is locked, only the user unlocks it: say so and stop.`;
 
 const STEER = `- The user lets you operate Pi's own window too (app "Pi"): open chats and pages, write to agents in them. What you write there goes out in the user's name, so write only what they asked for. Never answer Pi's questions for them (Approve, Allow, Yes) or change what you may do: they press those. Your own chat is in that window too: don't write in it.`;
 
@@ -110,7 +115,7 @@ export default defineFacet((host, self) => {
 					{
 						key: "computer",
 						render: () =>
-							`${HOW}\n${nearest.ref.full?.value === true ? FULL : ASKING}\n${nearest.ref.steer?.value === true ? `${STEER}\n` : ""}${preferencesPrompt(nearest.ref.preferences?.value ?? [], REMEMBER)}`,
+							`${HOW}\n${(nearest.ref.host?.value ?? "") === "" ? "" : `${elsewhere(nearest.ref.host?.value ?? "")}\n`}${nearest.ref.full?.value === true ? FULL : ASKING}\n${nearest.ref.steer?.value === true ? `${STEER}\n` : ""}${preferencesPrompt(nearest.ref.preferences?.value ?? [], REMEMBER)}`,
 					},
 				],
 			};

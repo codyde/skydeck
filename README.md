@@ -53,6 +53,7 @@ The agent asks before it uses an app for the first time. Say yes, and watch it w
 | Talk about the chat you have open | Click **Go live here** beside Send |
 | Tell it how you like things | Say "remember that…", or write it under **Preferences** on the Skydeck page |
 | Choose the apps it may use | **Allowed apps** in **Computer settings** |
+| Work on an Omarchy desktop over SSH | **Another computer** in **Computer settings** |
 | Let it use Pi's own window | **Steer Pi** in **Computer settings** |
 | Choose the model it uses live | **Model for live sessions** in **Computer settings** |
 | Choose when it asks you | **Ask me before** in **Computer settings** |

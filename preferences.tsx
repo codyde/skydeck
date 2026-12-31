@@ -20,7 +20,10 @@ export type PreferenceEdit = {
 export function Preferences({
 	preferences,
 	edit,
+	elsewhere = false,
 }: {
+	/** Another computer than this Mac: nothing is said to it. */
+	readonly elsewhere?: boolean;
 	readonly preferences: readonly Preference[];
 	readonly edit: PreferenceEdit | undefined;
 }) {
@@ -61,7 +64,7 @@ export function Preferences({
 				</div>
 			)}
 			{preferences.length === 0 ? (
-				<p className={styles.none}>{t("preferencesNone")}</p>
+				<p className={styles.none}>{t(elsewhere ? "remotePreferencesNone" : "preferencesNone")}</p>
 			) : (
 				<ul className={styles.list}>
 					{preferences.map(({ id, text: words, at, how }) => (

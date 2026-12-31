@@ -25,6 +25,8 @@ const NEVER: readonly RegExp[] = [
 	/^com\.trycua\./,
 	/^skydeck\./,
 	/^com\.apple\.(systempreferences|keychainaccess|Passwords|SecurityAgent|UserNotificationCenter)/i,
+	// On Linux: what asks for passwords, holds keys, or changes the system.
+	/seahorse|polkit|pinentry|gcr-prompter|gnome-keyring|kwallet|^org\.gnome\.Settings|gnome-control-center|systemsettings/i,
 	/1password|agilebits|bitwarden|lastpass|dashlane|keepass|nordpass|protonpass|proton\.pass/i,
 ];
 
@@ -116,7 +118,11 @@ export const RISKY =
 const FIELDS = new Set(["AXTextArea", "AXTextField", "AXSearchField", "AXComboBox", "AXScrollArea"]);
 
 /** Shortcuts that never send, close or delete. */
-const SAFE_SHORTCUTS = new Set("acvxzfglrstno".split("").map((key) => `cmd+${key}`));
+const SAFE_SHORTCUTS = new Set([
+	..."acvxzfglrstno".split("").map((key) => `cmd+${key}`),
+	// The same on Linux; not Control-C, which ends what runs in a terminal.
+	..."avfglt".split("").map((key) => `ctrl+${key}`),
+]);
 const SAFE_KEYS = /^(tab|escape|esc|up|down|left|right|home|end|pageup|pagedown|f\d{1,2})$/;
 
 export const isSecret = (element: Element): boolean =>

@@ -77,6 +77,23 @@ These are in **Computer settings**, at the bottom of the Skydeck page:
 - A small, fast model still looks ahead while you speak, when you have one connected that Skydeck knows. See [where your data goes](safety.md#where-your-data-goes).
 - Chats, and holding the keys to say one thing, use the chat's own model.
 
+## Another computer
+
+Skydeck can work on a Linux desktop you reach over SSH, while you type in Pi on your Mac. For now that is Omarchy, or another desktop with Hyprland.
+
+1. In **Computer settings**, under **Another computer**, type what you type after `ssh`, such as `me@my-box`, and click **Add computer**. It gets a space of its own in the sidebar.
+2. Do what its page asks for. **Install** puts Cua Driver in your home folder there. The box also needs `wtype` and `wl-clipboard`, which Omarchy has.
+3. Click **Type a request**: "open Chromium and find the latest Omarchy release".
+
+Good to know:
+
+- **It connects as your own `ssh` does**, and can't answer questions. `ssh` to it has to work in a terminal without a password.
+- **Someone has to be signed in there, and the screen unlocked.** Skydeck wakes the display, but never unlocks it. Omarchy locks after a few idle minutes.
+- **It uses the real mouse and keyboard focus there.** Someone sitting at it will notice.
+- Long text goes in as a paste. Your clipboard there is put back.
+- Voice, the Deck and early starts are for your Mac only.
+- To stop using it, archive its space. To remove Cua Driver there, delete `~/.local/share/skydeck`.
+
 ## Preferences
 
 Tell Skydeck how you like things, and every session goes by it.

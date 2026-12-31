@@ -1,5 +1,6 @@
 // The plugin's texts people read: the computer's title, ticks and view, and the two questions its agents may ask.
 
+import type { RemoteState } from "./contract.ts";
 import { skydeckPlugin } from "./plugin.ts";
 
 const LIST = new Intl.ListFormat("en", { type: "conjunction" });
@@ -98,6 +99,51 @@ export const messages = skydeckPlugin.messages({
 			"Let the agent use any app without asking, and send, buy or delete when the task calls for it. Password managers and System Settings stay off limits, and so does Pi unless you turn on Steer Pi.",
 		fullOn:
 			"On. The agent uses any app without asking you. What it sees goes to your model provider. Stop still works at any time.",
+		remote: "Another computer",
+		remoteOffer:
+			"Add a Linux desktop you reach over SSH and work on it by typing. It gets a Skydeck space of its own, with its own allowed apps. Omarchy (Hyprland) for now.",
+		remoteHost: "user@host, as you type it after ssh",
+		remoteAdd: "Add computer",
+		remoteNoHost: "That isn't an SSH host. Write it as user@host, or a name from your SSH config.",
+		remoteFailed: "That didn't work on the other computer. Check that it is online, then try again.",
+		remoteNoVoice: "Voice works for this Mac only. Type what you want done instead.",
+		remoteSay: (name: string) => `Type what you want done on ${name}.`,
+		remoteSayNote: "The agent works on its screen; you see its last window here.",
+		remoteFirstNote: "Each request you type shows up here as a chat.",
+		remotePreferencesNone: "Write how you like things done on this computer. Skydeck goes by it every time.",
+		remoteType: "Type a request",
+		remoteFull: "Full control is on: any app there, without asking.",
+		remoteState: (state: RemoteState) =>
+			({
+				none: "",
+				looking: "Connecting…",
+				unreachable: "Can't connect over SSH",
+				unsupported: "Not an Omarchy desktop",
+				notools: "Two small tools are missing",
+				missing: "Cua Driver is missing",
+				installing: "Setting it up…",
+				unreadable: "Apps there can't be read",
+				locked: "Its screen is locked",
+				ready: "",
+			})[state],
+		remoteNote: (state: RemoteState) =>
+			({
+				none: "",
+				looking: "",
+				unreachable:
+					"Skydeck connects as your own ssh does, and can't answer questions. Check that `ssh` to it works in a terminal without a password.",
+				unsupported: "It needs a signed-in Hyprland desktop. Sign in on its screen, then look again.",
+				notools: "Skydeck types with them. On that computer, run: sudo pacman -S wtype wl-clipboard",
+				missing: "The free app that reads and clicks. It goes in your home folder there; nothing else is changed.",
+				installing: "This takes a minute the first time.",
+				unreadable:
+					"Its accessibility service doesn't answer. Restart it from here; apps open there now may need to be opened again.",
+				locked: "Skydeck never works behind a locked screen, or unlocks one. Unlock it there.",
+				ready: "",
+			})[state],
+		remoteInstall: "Install",
+		remoteRestart: "Restart the service",
+		remoteAgain: "Look again",
 		steer: "Steer Pi",
 		steerOff:
 			"Let the agent use Pi's own window: open chats, change pages, and write to your other agents in your name. Approving requests and changing its own permissions stay yours.",

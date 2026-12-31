@@ -13,6 +13,7 @@ import {
 	useSelection,
 	useThing,
 	useThings,
+	useWorkspace,
 	type WorkspaceViewProps,
 } from "@earendil-works/pi-roam/v1/web";
 import { Fragment, type ReactNode, useState } from "react";
@@ -21,10 +22,12 @@ import { ComputerKind, SpaceSessions, VoicePage } from "./contract.ts";
 import frost from "./frost.module.css";
 import { Button } from "./frost-button.tsx";
 import styles from "./home.module.css";
+import { hostName } from "./host-name.ts";
 import { messages } from "./messages.ts";
 import { useOwnFonts } from "./own-fonts.ts";
 import { Preferences } from "./preferences.tsx";
 import { dayOf } from "./recaps.ts";
+import { RemoteNeeds } from "./remote-view.tsx";
 import { isStandIn } from "./titles.ts";
 
 const READ = [
@@ -38,8 +41,11 @@ const READ = [
 	"setup",
 	"recaps",
 	"preferences",
+	"host",
+	"remote",
 ] as const;
 const VOICE = ["mine", "live"] as const;
+const INFO = ["info"] as const;
 const NOWHERE = {};
 /** How many sessions show at first. */
 const FIRST = 8;
@@ -75,20 +81,25 @@ function Deck({
 	readonly computer: IdOf<typeof ComputerKind>;
 	readonly workspace: WorkspaceViewProps["workspace"];
 }) {
-	const { apps, shot, activity, full, setup, recaps, preferences } = held.data;
+	const { apps, shot, activity, full, setup, recaps, preferences, host, remote } = held.data;
+	const elsewhere = host !== "";
 	const { edit } = held.can;
 	const editing = useAction(held);
 	const links = useLinks();
 	const { t } = useMessages(messages);
 	const voice = useHeld(VoicePage, NOWHERE, VOICE);
-	const live = voice.kind === "ready" && voice.held.data.live;
+	const live = !elsewhere && voice.kind === "ready" && voice.held.data.live;
 	const settings = links.href({ kind: "thing", workspace, thing: computer });
 	return (
 		<div
 			className={`${frost.frost} ${styles.home} ${live ? styles.live : ""}`}
 			data-skydeck-home={live ? "live" : ""}
 		>
-			{isReady(setup) || setup.driver === "unknown" ? (
+			{elsewhere && remote !== "ready" ? (
+				<div className={styles.head}>
+					<RemoteNeeds fix={edit?.fixRemote} host={host} state={remote} />
+				</div>
+			) : elsewhere || isReady(setup) || setup.driver === "unknown" ? (
 				<Head held={held} voice={voice} workspace={workspace} />
 			) : (
 				<div className={styles.head}>
@@ -102,7 +113,7 @@ function Deck({
 				</div>
 			)}
 			<div className={styles.body}>
-				<Sessions live={live} recaps={recaps} workspace={workspace} />
+				<Sessions elsewhere={elsewhere} live={live} recaps={recaps} workspace={workspace} />
 				{shot !== null && (
 					<figure className={`${frost.card} ${styles.window}`}>
 						<h2 className={frost.bar}>
@@ -128,12 +139,12 @@ function Deck({
 				)}
 			</div>
 			<div className={styles.below}>
-				<Preferences edit={edit} preferences={preferences} />
+				<Preferences edit={edit} elsewhere={elsewhere} preferences={preferences} />
 			</div>
 			<div className={styles.foot}>
 				<span>
 					{full
-						? t("homeFull")
+						? t(elsewhere ? "remoteFull" : "homeFull")
 						: t(
 								"homeApps",
 								apps.map(({ name }) => name),
@@ -159,7 +170,8 @@ function Head({
 	readonly voice: VoiceHold;
 	readonly workspace: WorkspaceViewProps["workspace"];
 }) {
-	const { paused, voice: on, voiceNote } = held.data;
+	const { paused, voice: on, voiceNote, host } = held.data;
+	const at = useWorkspace(workspace, INFO);
 	const { control, edit } = held.can;
 	const action = useAction(held);
 	const { t } = useMessages(messages);
@@ -179,6 +191,11 @@ function Head({
 						{t("resume")}
 					</Button>
 				),
+			};
+		if (host !== "")
+			return {
+				say: t("remoteSay", at.kind === "ready" ? at.held.data.info.name : hostName(host)),
+				note: t("remoteSayNote"),
 			};
 		if (page?.data.live) return { say: t("homeLive"), note: t("homeLiveNote") };
 		if (!on)
@@ -218,9 +235,13 @@ function Head({
 			{note !== "" && <p className={styles.note}>{note}</p>}
 			<div className={styles.actions}>
 				{act}
-				{page?.data.live !== true && (
-					<Button data-skydeck-home-type onClick={() => navigate(homePath(["~new", workspace], CodingApp))}>
-						{t("homeType")}
+				{(host !== "" || page?.data.live !== true) && (
+					<Button
+						data-skydeck-home-type
+						hierarchy={host !== "" && !paused ? "primary" : "secondary"}
+						onClick={() => navigate(homePath(["~new", workspace], CodingApp))}
+					>
+						{t(host === "" ? "homeType" : "remoteType")}
 					</Button>
 				)}
 			</div>
@@ -252,7 +273,10 @@ function Sessions({
 	workspace,
 	recaps,
 	live = false,
+	elsewhere = false,
 }: {
+	/** Whether its computer is another than this Mac. */
+	readonly elsewhere?: boolean;
 	/** Whether a live session runs: its thread is the newest. */
 	readonly live?: boolean;
 	readonly workspace: WorkspaceViewProps["workspace"];
@@ -278,7 +302,7 @@ function Sessions({
 			{days.length === 0 && (
 				<div className={styles.empty}>
 					<h3>{t("homeFirst")}</h3>
-					<p className={styles.note}>{t("homeFirstNote")}</p>
+					<p className={styles.note}>{t(elsewhere ? "remoteFirstNote" : "homeFirstNote")}</p>
 				</div>
 			)}
 			{days.map(({ day, rows }) => (

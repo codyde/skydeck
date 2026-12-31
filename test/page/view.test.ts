@@ -1,5 +1,6 @@
 // The live view in the whole app, as its owner uses it: Stop and Resume, and choosing what needs a yes, kept by the
 // server. `SKYDECK_SHOTS=<folder>` keeps a screenshot.
+import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -88,4 +89,52 @@ it("can be made to share with every chat, from the whole list", async (t) => {
 		`[...document.querySelectorAll('[role="dialog"] *')].some((each) => each.textContent.trim() === "Computer")`,
 	);
 	await shot("any");
+});
+
+it("adds a computer over SSH, says what it needs, and takes requests by typing", async (t) => {
+	const there = join(mkdtempSync(join(tmpdir(), "skydeck-there-")), "there.json");
+	const is = (state: string) => writeFileSync(there, JSON.stringify({ state, log: `${there}.log` }));
+	process.env.SKYDECK_TEST_SSH = fileURLToPath(new URL("../fake-ssh.mjs", import.meta.url));
+	process.env.SKYDECK_TEST_THERE = there;
+	is("missing");
+	const viewport = { width: 1100, height: 800, phone: false };
+	const page = await openPage({ plugins: [ROOT], as: owner, viewport }, context);
+	t.after(() => page.close(context));
+	const path = await page.server.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const pi = await things.pi({}, ctx);
+		const by = { kind: "person", person: page.as.person } as const;
+		const { thing } = await makeThing(things, ComputerKind, { workspace: pi, name: "Mac", input: {}, by }, ctx);
+		return `/w/${pi}/t/${thing}`;
+	}, context);
+	const shot = async (name: string) => {
+		const folder = process.env.SKYDECK_SHOTS;
+		if (folder !== undefined) await page.browser.screenshot(join(folder, `${name}.png`));
+	};
+	await page.open(path);
+	await page.browser.wait('document.querySelector("[data-skydeck-remote-add] input") !== null');
+	await page.browser.evaluate('document.querySelector("[data-skydeck-remote-add]").scrollIntoView()');
+
+	await page.browser.type("[data-skydeck-remote-add] input", "me@box");
+	await shot("remote-add");
+	await page.browser.click("[data-skydeck-remote-add] button");
+	await page.browser.wait(`document.querySelector('[data-skydeck-remote="missing"]') !== null`);
+	await page.browser.wait(
+		`document.querySelector("[data-skydeck-home]") !== null && document.body.textContent.includes("runner")`,
+	);
+	await shot("remote-missing");
+	is("locked");
+	await page.browser.click("[data-skydeck-remote-fix]");
+	await page.browser.wait(`document.querySelector('[data-skydeck-remote="locked"]') !== null`);
+	await shot("remote-locked");
+	is("ready");
+	await page.browser.click("[data-skydeck-remote-fix]");
+	await page.browser.wait(
+		`document.querySelector("[data-skydeck-home]")?.textContent.includes("Type what you want done on runner")`,
+	);
+	await page.browser.wait('document.querySelector("[data-skydeck-remote]") === null');
+	assert.equal(await page.browser.evaluate('document.querySelector("[data-skydeck-rail]") === null'), true);
+	await shot("remote-ready");
+	await page.browser.click("[data-skydeck-home-type]");
+	await page.browser.wait('document.querySelector("[data-coding-start]") !== null');
 });

@@ -122,13 +122,15 @@ export const mayOpen = (said: string): boolean =>
 
 /** Apps that show websites. */
 export const isBrowser = (bundle: string): boolean =>
-	/^(com\.google\.Chrome|com\.apple\.Safari|company\.thebrowser\.|org\.mozilla\.|com\.microsoft\.edgemac|com\.brave\.Browser|com\.vivaldi\.|com\.operasoftware\.|app\.zen-browser|com\.openai\.atlas|ai\.perplexity\.comet)/.test(
+	/^(com\.google\.Chrome|com\.apple\.Safari|company\.thebrowser\.|org\.mozilla\.|com\.microsoft\.edgemac|com\.brave\.Browser|com\.vivaldi\.|com\.operasoftware\.|app\.zen-browser|com\.openai\.atlas|ai\.perplexity\.comet)|^(chromium|google-chrome|firefox|brave-browser|vivaldi|microsoft-edge|zen)\b/i.test(
 		bundle,
 	);
 
 /** Those that take a request for a new window from their command line. */
 export const isChromium = (bundle: string): boolean =>
-	/^(com\.google\.Chrome|com\.microsoft\.edgemac|com\.brave\.Browser|com\.vivaldi\.)/.test(bundle);
+	/^(com\.google\.Chrome|com\.microsoft\.edgemac|com\.brave\.Browser|com\.vivaldi\.)|^(chromium|google-chrome|brave-browser|vivaldi|microsoft-edge)\b/i.test(
+		bundle,
+	);
 
 /** Sites people name by a word. */
 const SITES: Readonly<Record<string, string>> = {

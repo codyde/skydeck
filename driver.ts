@@ -29,6 +29,8 @@ export type Driver = {
 	 * of the same app. `seen`: whether a person could see a window of it (a browser run by tests has none).
 	 */
 	running(bundle: string): Promise<readonly Running[]>;
+	/** The app's windows, the one used last first, where a process may have several apps' windows. */
+	windows?(bundle: string): Promise<readonly { readonly id: number; readonly pid: number; readonly title: string }[]>;
 	/** The bundle of the app in front; `""`: not known. */
 	front(): Promise<string>;
 	close(): void;
@@ -102,12 +104,17 @@ export function oneAtATime<T>(work: () => Promise<T>, most = BUSY_MS): Promise<T
 	return mine;
 }
 
-export function cuaDriver(): Driver {
+/** One line to a Cua Driver, wherever `launch` starts it; its calls take turns as `inTurn` has it. */
+export function driverLine(
+	launch: () => ChildProcessWithoutNullStreams,
+	inTurn: <T>(work: () => Promise<T>) => Promise<T>,
+	words: { readonly stopped: string; readonly helped?: (text: string) => string },
+): { call(tool: string, args: object): Promise<Answer>; close(): void } {
 	let running: Promise<Child> | undefined;
 	let child: ChildProcessWithoutNullStreams | undefined;
 
 	const start = async (): Promise<Child> => {
-		const started = spawn(binary(), ["mcp", "--legacy-mcp"], { stdio: ["pipe", "pipe", "pipe"] });
+		const started = launch();
 		child = started;
 		const waiting = new Map<number, { resolve: (message: Message) => void; reject: (error: Error) => void }>();
 		let last = 0;
@@ -116,7 +123,7 @@ export function cuaDriver(): Driver {
 				child = undefined;
 				running = undefined;
 			}
-			for (const { reject } of waiting.values()) reject(new DriverError("Cua Driver stopped. Look again."));
+			for (const { reject } of waiting.values()) reject(new DriverError(words.stopped));
 			waiting.clear();
 		};
 		started.on("error", ended);
@@ -160,9 +167,9 @@ export function cuaDriver(): Driver {
 		return { child: started, request };
 	};
 
-	const self: Driver = {
+	return {
 		call: (tool, args) =>
-			oneAtATime(async () => {
+			inTurn(async () => {
 				const once = async (name: string, given: object): Promise<Answer> => {
 					running ??= start().catch((error: unknown) => {
 						running = undefined;
@@ -173,7 +180,7 @@ export function cuaDriver(): Driver {
 					const content = result?.content ?? [];
 					const text = content.map((each) => each.text ?? "").join("\n");
 					if (error !== undefined || result === undefined) throw new DriverError(error?.message ?? "No answer.");
-					if (result.isError === true) throw new DriverError(helped(text));
+					if (result.isError === true) throw new DriverError(words.helped?.(text) ?? text);
 					return {
 						structured: result.structuredContent ?? {},
 						text,
@@ -191,6 +198,20 @@ export function cuaDriver(): Driver {
 					return await once(tool, args);
 				}
 			}),
+		close() {
+			child?.kill();
+		},
+	};
+}
+
+export function cuaDriver(): Driver {
+	const line = driverLine(
+		() => spawn(binary(), ["mcp", "--legacy-mcp"], { stdio: ["pipe", "pipe", "pipe"] }),
+		(work) => oneAtATime(work),
+		{ stopped: "Cua Driver stopped. Look again.", helped },
+	);
+	const self: Driver = {
+		call: (tool, args) => line.call(tool, args),
 		open: (bundle, { url, fresh = false, window = false } = {}) =>
 			new Promise((resolve) => {
 				if (TEST()) return resolve();
@@ -220,9 +241,7 @@ export function cuaDriver(): Driver {
 			if (front === undefined) return "";
 			return /"CFBundleIdentifier"="([^"]+)"/.exec(await asked(["info", "-only", "bundleid", front]))?.[1] ?? "";
 		},
-		close() {
-			child?.kill();
-		},
+		close: () => line.close(),
 	};
 	return self;
 }

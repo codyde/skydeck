@@ -26,16 +26,23 @@ import { AllowApp, AllowSteps, ComputerKind } from "./contract.ts";
 import { cuaDriver, type Driver } from "./driver.ts";
 import { serveFonts } from "./fonts.ts";
 import { FOLDER, haveHelper } from "./helper-app.ts";
-import { Full, Model, Preferences, Recaps, Settings, Steer, serveWork, Work } from "./live.ts";
+import { Full, Host, Model, Preferences, Recaps, Settings, Steer, serveWork, Work } from "./live.ts";
 import { messages } from "./messages.ts";
+import { omarchyDriver } from "./omarchy.ts";
 import { Pilot, servePilot } from "./pilot.ts";
 import { Setup, serveSetup } from "./setup.ts";
 import { serveSpace } from "./space.ts";
 
-export default defineFacet((host, self) => serveComputers(host, self, cuaDriver));
+export default defineFacet((host, self) =>
+	serveComputers(host, self, (at) => (at === "" ? cuaDriver() : omarchyDriver(at))),
+);
 
 /** The server side, its computers using `makeDriver`'s driver (a test's own). */
-export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf, makeDriver: () => Driver): void {
+export function serveComputers(
+	host: FacetHost<PiRoamPrincipal>,
+	self: FacetSelf,
+	makeDriver: (host: string) => Driver,
+): void {
 	serveRequestTypes(self, [AllowApp, AllowSteps]);
 	servePilot(host);
 	serveWork(host, makeDriver);
@@ -43,7 +50,7 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 	serveSpace(host);
 	serveFonts(host, join(FOLDER, "fonts"));
 	thingServer(host, ComputerKind, {
-		values: [Settings, Full, Recaps, Preferences, Steer, Model],
+		values: [Settings, Full, Recaps, Preferences, Steer, Model, Host],
 		implement: ({ thing, workspace, caller, self }) => {
 			const work = self.get(Work, { computer: thing });
 			const pilot = self.get(Pilot, {});
@@ -52,7 +59,9 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 			const access = self.get(SessionAccess, { session: sessionOf(workspace), callerKey: callerKeyOf(caller) });
 			/** The Mac shows when the run that uses it ends. */
 			const followed = async (ctx: Context) => {
-				if (caller.kind === "agent") await pilot.follow({ session: caller.session }, ctx);
+				// Another computer's work is nothing this Mac shows.
+				if (caller.kind === "agent" && (await until(work.host, () => true, ctx)) === "")
+					await pilot.follow({ session: caller.session }, ctx);
 			};
 			return {
 				paused: () => work.paused,
@@ -69,6 +78,17 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 				apps: () => work.apps,
 				full: () => work.full,
 				steer: () => work.steer,
+				host: () => work.host,
+				remote: () => work.remote,
+				addRemote: async ({ host: at }, ctx) => {
+					const who = ctx.principal;
+					if (who?.kind !== "person") throw forbidden("skydeck: a person adds a computer, from their own page");
+					return pilot.addRemote({ host: at.trim(), person: who.person }, ctx);
+				},
+				fixRemote: async (_args, ctx) => {
+					if (ctx.principal?.kind !== "person") throw forbidden("skydeck: a person sets a computer up");
+					return work.fixRemote(ctx);
+				},
 				model: () => work.model,
 				recaps: () => work.recaps,
 				preferences: () => work.preferences,
@@ -98,6 +118,8 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 				sendTo: (args, ctx) => pilot.sendTo({ ...args, computer: thing }, ctx),
 				setVoice: async ({ voice }, ctx) => {
 					if (!voice) return pilot.turnOff({ computer: thing }, ctx);
+					if ((await until(work.host, () => true, ctx)) !== "")
+						throw forbidden("skydeck: voice is this Mac's", { message: messages.message("remoteNoVoice") });
 					const who = ctx.principal;
 					if (who?.kind !== "person") throw forbidden("skydeck: a person turns voice on, from their own page");
 					const answer = await until(access.answer, () => true, ctx);

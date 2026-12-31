@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.22.0]
+
+- **Another computer**: add an Omarchy desktop you reach over SSH, in **Computer settings**, and work on it by typing in Pi on your Mac. It gets a Skydeck space of its own, with its own allowed apps. Nothing but Cua Driver is installed there, in your home folder.
+- The same rules hold there, and two more: nothing is done behind a locked screen, and nothing is typed into a window that isn't in front.
+- `npm run check:omarchy user@host` tries it on a computer of yours.
+
 ## [0.21.1]
 
 - On npm too, as `@codyde/pi-roam-skydeck`.
