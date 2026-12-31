@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, it } from "node:test";
 import type { App, Ask, Step } from "../contract.ts";
-import { Desk } from "../desk.ts";
+import { Desk, isStrip } from "../desk.ts";
 import { hud } from "../hud.ts";
 import { type FakeDriver, fakeDriver } from "./fake-driver.ts";
 
@@ -327,4 +327,43 @@ it("never reads Pi in another app's window, also when it may steer Pi", async ()
 	settings.steer = true;
 	driver.title = "Pi Roam";
 	await assert.rejects(desk.see({ app: "Notes" }), /shows Pi/);
+});
+
+it("looks past the empty strip macOS lays over a window in full screen", () => {
+	const at = (title: string, x: number, y: number, width: number, height: number) => ({
+		title,
+		bounds: { x, y, width, height },
+	});
+	const [strip, main] = [at("", 0, 33, 1038, 52), at("Pi Roam", 0, 33, 1038, 1084)];
+	const [tip, sheet] = [at("", 40, 60, 200, 40), at("", 0, 33, 1038, 600)];
+	const all = [strip, main, tip, sheet];
+	assert.deepEqual(
+		all.map((each) => isStrip(each, all)),
+		[true, false, false, false],
+	);
+	const [above, phone] = [at("", 1105, 33, 678, 52), at("Real Pi", 1105, 85, 678, 1032)];
+	assert.ok(isStrip(above, [above, phone]) && !isStrip(phone, [above, phone]));
+	assert.ok(!isStrip(strip, [strip]), "alone, it is all there is");
+});
+
+it("takes a new picture before a point, when the last read had none", async () => {
+	settings.ask = "never";
+	const { view } = await desk.see({ app: "Notes" });
+	const pictures: boolean[] = [];
+	const call = driver.call.bind(driver);
+	driver.call = (tool, args) => {
+		if (tool === "get_window_state")
+			pictures.push((args as { include_screenshot?: boolean }).include_screenshot === true);
+		if (tool === "drag") assert.equal(pictures.at(-1), true);
+		return call(tool, args);
+	};
+	const { report } = await desk.run({
+		view,
+		steps: [
+			{ do: "until", find: "Save" },
+			{ do: "drag", x: 10, y: 10, toX: 20, toY: 20 },
+		],
+	});
+	assert.doesNotMatch(report, /FAILED/);
+	assert.ok(pictures.includes(false));
 });

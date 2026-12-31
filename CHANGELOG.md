@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.22.2]
+
+- **Windows in full screen or side by side are read again.** macOS can lay an empty strip over their top, which was taken for the window.
+- A drag or a click at a point works after other steps in the same go.
+- The log says when a window can't be read, and why.
+
 ## [0.22.1]
 
 - Going to a page is no question any more: Return after an address typed in a browser's own address bar goes through. In a page's field it still asks.

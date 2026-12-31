@@ -25,6 +25,12 @@ const REASONS: readonly (readonly [RegExp, string])[] = [
 	[/must approve/, "needs a yes"],
 	[/isn't allowed|never operated|shows Pi/, "app off limits"],
 	[/No app called/, "no such app"],
+	[/can't be read/, "window unreadable"],
+	[/has no window/, "no window"],
+	[/stopped this computer/, "stopped by a person"],
+	[/screen is locked/, "locked"],
+	[/can't be reached/, "unreachable"],
+	[/shows a password manager/, "password manager"],
 ];
 
 /** What went wrong as one of the driver's codes or a plain word: its message may name what was on the screen. */

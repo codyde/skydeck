@@ -127,6 +127,8 @@ export class Desk {
 	#lines = 0;
 	#stops = 0;
 	#lastImage = "";
+	/** Whether the window was last read with its picture. */
+	#pictured = false;
 	/** The window brought forward last, in which run. */
 	#raised = { id: 0, turn: -1 };
 	/** What the agent typed last, and in which window, until it clicks or presses a key. */
@@ -353,6 +355,9 @@ export class Desk {
 					} else if (asked.on !== undefined) {
 						checkSame(asked.on, base, now);
 					}
+					// A point is one of the last picture: the reads between steps have none.
+					const pointed = (step.on === undefined && step.x !== undefined) || step.do === "drag";
+					if (pointed && !this.#pictured) now = (await this.#read(now.app, true)).seen;
 					const all = [...now.elements.values()];
 					words = describe(step, all);
 					checkStep(step, now);
@@ -554,8 +559,9 @@ export class Desk {
 		const found = await Promise.all(
 			pids.map(async (pid) => rows((await this.#call("list_windows", { pid })).structured.windows)),
 		);
-		const front = found
-			.flat()
+		const all = found.flat();
+		const front = all
+			.filter((each) => !isStrip(each, all))
 			.filter((each) => each.kind === undefined && (each.layer === 0 || each.layer === 8))
 			.filter((each) => each.is_on_screen === true || text(each.title) !== "")
 			.sort(
@@ -609,6 +615,7 @@ export class Desk {
 			...(since === undefined ? {} : { since: since.view }),
 		});
 		if (!isPi(app.bundle) && /\bPi Roam\b/i.test(text(raw.window_title))) throw new Refused(SHOWS_PI);
+		this.#pictured = picture && image !== undefined;
 		const diff = since !== undefined && isDiff(raw);
 		const elements = elementsAfter(diff ? since.elements : undefined, raw);
 		if (isManagerPage(elements.values(), elements)) {
@@ -835,6 +842,27 @@ export class Desk {
 		if (effect === "refused" || effect === "suspected_noop") throw new Error(said);
 		return effect === "confirmed" ? "done" : "sent";
 	}
+}
+
+/**
+ * Whether a window is the empty strip macOS lays over the top of one in full screen or beside another: untitled, as
+ * wide, and over its top edge or right above it, with nothing in it. The window under it is the one a person sees.
+ */
+export function isStrip(window: Record<string, unknown>, all: readonly Record<string, unknown>[]): boolean {
+	const own = window.bounds as Record<string, unknown> | undefined;
+	if (text(window.title) !== "" || own === undefined || number(own.height) > 120) return false;
+	return all.some((each) => {
+		const under = each.bounds as Record<string, unknown> | undefined;
+		return (
+			each !== window &&
+			under !== undefined &&
+			text(each.title) !== "" &&
+			number(under.x) === number(own.x) &&
+			[number(own.y), number(own.y) + number(own.height)].includes(number(under.y)) &&
+			number(under.width) === number(own.width) &&
+			number(under.height) > number(own.height) * 2
+		);
+	});
 }
 
 /** A person's Stop, between or inside steps. */
