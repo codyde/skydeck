@@ -204,7 +204,7 @@ function act(held: Held, light: Light) {
 				"looked up when its turn comes) or `x`,`y`. `do` is one of: click (`button`: left or right, `count`: 2 for a double-click), type (`text`; without a target, " +
 				'into the focused field), set (`text`: a pop-up, slider or field\'s whole value), key (`key`: "tab", ' +
 				'"cmd+s"), menu (`path`: ["File", "Export…"]), scroll (`direction`, `amount`), drag (`x`,`y` to `toX`,`toY`), ' +
-				"until (`find` shows, or is `gone`; without `find`, the window is quiet; at most `ms`), wait (`ms`), point (a " +
+				"until (`find` shows, or is `gone`; without `find`, the window is quiet; at most `ms`; it ends early once nothing moves, so wait only for words you have seen there or are sure of), wait (`ms`), point (a " +
 				"ring and `text` on the user's screen). It stops at the first step that fails. Risky steps may wait for a " +
 				"person's yes.",
 			parameters: ActParameters,

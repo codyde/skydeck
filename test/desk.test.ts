@@ -393,3 +393,24 @@ it("takes a step in front where the app takes none behind the others, and ends a
 	assert.match(report, /1\. type "hi".*in front\n2\. wait 1200 ms: done/);
 	assert.ok(Date.now() - began < 1_150, `${Date.now() - began} ms`);
 });
+
+it("ends a wait for words at once when the person says something new, and goes no further", async () => {
+	settings.ask = "never";
+	const { view } = await desk.see({ app: "Notes" });
+	const began = Date.now();
+	setTimeout(() => desk.hurry(), 300);
+	const { report } = await desk.run({ view, steps: [{ do: "until", find: "never there" }, SAVE] });
+	assert.ok(Date.now() - began < 3_000, `${Date.now() - began} ms`);
+	assert.match(report, /left, as the user said something new/);
+	assert.deepEqual(driver.sent, []);
+});
+
+it("gives up on words in a window that stands still", async () => {
+	settings.ask = "never";
+	const { view } = await desk.see({ app: "Notes" });
+	const began = Date.now();
+	const { report } = await desk.run({ view, steps: [{ do: "until", find: "never there" }, SAVE] });
+	const took = Date.now() - began;
+	assert.ok(took > 5_500 && took < 9_000, `${took} ms`);
+	assert.match(report, /stands still/);
+});

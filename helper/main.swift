@@ -71,7 +71,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		escape.onOnce = { [weak self] in if let self, self.ears.listening, !self.live { self.forget() } }
 		escape.onTwice = { [weak self] in self?.stop() }
 		menu()
-		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.21.0"]) }
+		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.24.0"]) }
 		link.onClosed = { [weak self] in self?.quiet() }
 		link.onGone = { NSApp.terminate(nil) }
 		link.onMessage = { [weak self] in self?.told($0) }
@@ -481,9 +481,11 @@ func patience(_ words: String) -> Double {
 		"check", "find", "search", "write", "send", "pick", "choose", "move", "drag", "put", "go",
 	]
 	if open.contains(last) || verbs.contains(last) { return 2.8 }
+	// The recognizer ended the sentence itself.
+	if all.count > 2, let end = words.trimmingCharacters(in: .whitespaces).last, ".?!".contains(end) { return 1.0 }
 	// One word alone is seldom all of it; a long sentence often has a tail.
 	if all.count == 1 { return 1.9 }
-	return all.count >= 12 ? 1.6 : 1.1
+	return all.count >= 12 ? 1.4 : 1.1
 }
 
 /// What a phrase in a live session is: a direction, or one of the few the session itself understands.
