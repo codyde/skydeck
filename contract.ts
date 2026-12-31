@@ -531,7 +531,7 @@ export const AllowApp = skydeckPlugin.request("app", {
 	workerRaise: true,
 	notice: false,
 	title: messages.message("askApp"),
-	describe: ({ name, bundle }) => `See and operate ${name} (${bundle}) on this Mac`,
+	describe: ({ name, bundle }) => `See and operate ${name} (${bundle})`,
 	waiting: "Waiting for a person to allow the app",
 });
 

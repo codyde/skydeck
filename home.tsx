@@ -28,6 +28,7 @@ import { useOwnFonts } from "./own-fonts.ts";
 import { Preferences } from "./preferences.tsx";
 import { dayOf } from "./recaps.ts";
 import { RemoteNeeds } from "./remote-view.tsx";
+import { PERSONS_OWN } from "./risk.ts";
 import { isStandIn } from "./titles.ts";
 
 const READ = [
@@ -145,11 +146,23 @@ function Deck({
 				<span>
 					{full
 						? t(elsewhere ? "remoteFull" : "homeFull")
-						: t(
-								"homeApps",
-								apps.map(({ name }) => name),
-							)}
+						: elsewhere
+							? t("remoteAsks")
+							: t(
+									"homeApps",
+									apps.map(({ name }) => name),
+								)}
 				</span>
+				{elsewhere && !full && edit !== undefined && (
+					<Button
+						data-skydeck-stop-asking
+						onClick={() => editing.run((ctx) => edit.setFull({ full: true }, ctx))}
+						pending={editing.pending}
+						title={PERSONS_OWN}
+					>
+						{t("remoteStopAsking")}
+					</Button>
+				)}
 				<a className={frost.button} href={settings}>
 					{t("homeSettings")}
 				</a>

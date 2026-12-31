@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.22.1]
+
+- Going to a page is no question any more: Return after an address typed in a browser's own address bar goes through. In a page's field it still asks.
+- On another computer: an app that is slow to start is opened once, not twice, and no longer in full screen when the screensaver was on.
+- **Stop asking on this computer**, on its Skydeck page, turns on full control there.
+
 ## [0.22.0]
 
 - **Another computer**: add an Omarchy desktop you reach over SSH, in **Computer settings**, and work on it by typing in Pi on your Mac. It gets a Skydeck space of its own, with its own allowed apps. Nothing but Cua Driver is installed there, in your home folder.

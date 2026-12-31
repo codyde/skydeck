@@ -245,6 +245,40 @@ export function riskOf(step: Step, elements: readonly Element[], bundle: string)
 	}
 }
 
+const ADDRESS_BAR =
+	/^(address and search bar|smart search field|search with .+ or enter address|address bar|url bar)$/i;
+/** What an address bar runs, or opens of the computer's own, rather than visits. */
+const NO_VISIT = /^\s*(javascript|data|file|view-source|chrome|chromium|edge|brave|about|blob):/i;
+
+/** Whether `element` is the browser's own address bar, and no field of a page that calls itself so. */
+function isAddressBar(element: Element | undefined, elements: readonly Element[]): boolean {
+	if (element === undefined || !FIELDS.has(element.role)) return false;
+	if (!element.names.some((name) => ADDRESS_BAR.test(name.trim()))) return false;
+	let up = element.parent;
+	for (let depth = 0; up !== undefined && depth < 60; depth += 1) {
+		const each = elements.find(({ index }) => index === up);
+		if (each?.role === "AXWebArea") return false;
+		up = each?.parent;
+	}
+	return true;
+}
+
+/** Whether step `at` is the Return that opens what was just typed in a browser's address bar: it only goes to a page. */
+export function visits(steps: readonly Step[], at: number, elements: readonly Element[], browser: boolean): boolean {
+	const [typed, before] = [steps[at - 1], steps[at - 2]];
+	if (!browser || steps[at]?.do !== "key" || normalKey(steps[at]?.key ?? "") !== "return") return false;
+	if (targetOf(steps[at]!, elements) !== undefined || steps[at]?.find !== undefined) return false;
+	if (
+		(typed?.do !== "type" && typed?.do !== "set") ||
+		/[\r\n]/.test(typed.text ?? "") ||
+		NO_VISIT.test(typed.text ?? "")
+	)
+		return false;
+	const placed = typed.on !== undefined || typed.find !== undefined || typed.x !== undefined;
+	if (placed) return isAddressBar(targetOf(typed, elements), elements);
+	return before?.do === "key" && /^(cmd|ctrl)\+l$/.test(normalKey(before.key ?? ""));
+}
+
 /** Why these steps need a person's yes; `""`: they don't. */
 export function reasonToAsk(
 	ask: Ask,
@@ -252,10 +286,13 @@ export function reasonToAsk(
 	elements: readonly Element[],
 	bundle: string,
 	sensitive: boolean,
+	browser = false,
 ): string {
 	if (ask === "never") return "";
 	if (ask === "every") return "you asked to approve every step";
-	const reasons = steps.map((step) => riskOf(step, elements, bundle)).filter((each) => each !== undefined);
+	const reasons = steps
+		.map((step, at) => (visits(steps, at, elements, browser) ? undefined : riskOf(step, elements, bundle)))
+		.filter((each) => each !== undefined);
 	if (sensitive) reasons.unshift("the agent says the steps are sensitive");
 	return cut([...new Set(reasons)].join("; "), 600);
 }

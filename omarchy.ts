@@ -24,6 +24,8 @@ export HYPRLAND_INSTANCE_SIGNATURE=$(printf %s "$i" | sed -n 's/.*"instance": *"
 export WAYLAND_DISPLAY=$(printf %s "$i" | sed -n 's/.*"wl_socket": *"\\([^"]*\\)".*/\\1/p' | tail -1)
 `;
 
+/** How long an app gets to show its first window. */
+const LAUNCH_MS = 9_000;
 const LOCKED = 40;
 const NOT_FRONT = 41;
 /** Before anything is done there: a locked screen ends it. */
@@ -256,6 +258,8 @@ type Client = {
 	readonly title: string;
 	readonly recent: number;
 	readonly shown: boolean;
+	/** In full screen, with nothing of its own bars. */
+	readonly full: boolean;
 };
 type State = { readonly elements: ReadonlyMap<string, Row>; readonly bounds: Box; readonly scale: number };
 
@@ -308,6 +312,7 @@ export function omarchyDriver(host: string): Driver {
 				bundle: byName.get(own.toLowerCase()) ?? byWindow.get(id) ?? own,
 				title: text(each.title),
 				recent: number(each.focusHistoryID),
+				full: number(each.fullscreen) === 2,
 				shown: each.mapped !== false && each.hidden !== true,
 			};
 		});
@@ -317,7 +322,21 @@ export function omarchyDriver(host: string): Driver {
 		return { apps: [...listed, ...extra.map((each) => ({ bundle_id: each, name: each }))], clients };
 	};
 	const launch = async (app: string, url?: string): Promise<void> => {
-		await run(`${UNLOCKED}d ${quoted(`hl.dsp.exec_cmd(${lua(launchLine(app, url))})`)}`);
+		const mine = async () => (await apps()).clients.filter(({ bundle }) => bundle === app);
+		const before = await mine();
+		// Under something in full screen, the screensaver say, a new window would take that over.
+		await run(`${UNLOCKED}pkill -f org.omarchy.screensaver
+d ${quoted(`hl.dsp.exec_cmd(${lua(launchLine(app, url))})`)}`);
+		// Only once it is there: looked for sooner, it would be opened a second time.
+		const known = new Map(before.map(({ id, title }) => [id, title]));
+		for (const until = Date.now() + (before.length === 0 ? LAUNCH_MS : LAUNCH_MS / 3); Date.now() < until; ) {
+			await new Promise((resolve) => setTimeout(resolve, 150));
+			const now = await mine();
+			const fresh = now.find(({ id }) => !known.has(id));
+			if (fresh?.full === true)
+				await run(`d 'hl.dsp.window.fullscreen({mode="fullscreen",window="address:${addressOf(fresh.id)}"})'`);
+			if (fresh !== undefined || now.some(({ id, title }) => known.get(id) !== title)) return;
+		}
 	};
 	const done: Answer = { structured: { effect: "unverifiable" }, text: "sent", image: undefined };
 	const act = async (id: number, script: string): Promise<Answer> => {

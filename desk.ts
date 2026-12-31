@@ -24,6 +24,7 @@ import {
 	reasonToAsk,
 	riskOf,
 	targetOf,
+	visits,
 } from "./risk.ts";
 import { isBrowser, isChromium, openable, type ScoutStep } from "./scout.ts";
 import {
@@ -253,7 +254,14 @@ export class Desk {
 		const { ask, full } = this.#parts.settings();
 		const elements = [...seen.elements.values()];
 		const steps = args.steps.map((step) => this.#aimed(step, seen) ?? step);
-		const because = reasonToAsk(full ? "never" : ask, steps, elements, seen.app.bundle, args.sensitive === true);
+		const because = reasonToAsk(
+			full ? "never" : ask,
+			steps,
+			elements,
+			seen.app.bundle,
+			args.sensitive === true,
+			isBrowser(seen.app.bundle),
+		);
 		if (because !== "") this.#hud.tell({ type: "status", mood: "waiting", text: "Needs your yes" });
 		return {
 			app: seen.app.name,
@@ -304,6 +312,7 @@ export class Desk {
 				elements,
 				base.app.bundle,
 				args.sensitive === true,
+				isBrowser(base.app.bundle),
 			);
 			const approved = because !== "" && this.take(keyOf(args, base.app));
 			if (because !== "" && !approved) throw new Refused(`A person must approve these steps first: ${because}.`);
@@ -311,6 +320,8 @@ export class Desk {
 			for (const step of args.steps) checkStep(step, base);
 
 			await this.#raise(base.window);
+			/** The steps as they were aimed, for what a Return after them does. */
+			const aimed = args.steps.map((step) => this.#aimed(step, base) ?? step);
 			const report: string[] = [];
 			let mark: Shot["mark"] = null;
 			let now = base;
@@ -346,7 +357,10 @@ export class Desk {
 					words = describe(step, all);
 					checkStep(step, now);
 					// Found on the way, so nobody could be asked before: a risky one stops the batch here.
-					const risk = full || approved || ask === "never" ? undefined : riskOf(step, all, now.app.bundle);
+					const risk =
+						full || approved || ask === "never" || visits(aimed, index, all, isBrowser(now.app.bundle))
+							? undefined
+							: riskOf(step, all, now.app.bundle);
 					if (risk !== undefined) {
 						line(
 							`${words}: not done, it needs a person's yes (${risk}). Send this step again from the view below`,
@@ -418,7 +432,7 @@ export class Desk {
 		if (app === undefined) {
 			const near = apps.filter((each) => each.name.toLowerCase().includes(wanted)).map((each) => each.name);
 			throw new Refused(
-				`No app called ${name} on this Mac.${near.length > 0 ? ` Near: ${near.slice(0, 8).join(", ")}.` : ""}`,
+				`No app called ${name} here.${near.length > 0 ? ` Near: ${near.slice(0, 8).join(", ")}.` : ""}`,
 			);
 		}
 		if (isPi(app.bundle) && this.#parts.settings().steer !== true) {

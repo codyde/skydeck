@@ -111,6 +111,8 @@ export const messages = skydeckPlugin.messages({
 		remoteSayNote: "The agent works on its screen; you see its last window here.",
 		remoteFirstNote: "Each request you type shows up here as a chat.",
 		remotePreferencesNone: "Write how you like things done on this computer. Skydeck goes by it every time.",
+		remoteAsks: "It asks before it first uses an app, and before risky steps.",
+		remoteStopAsking: "Stop asking on this computer",
 		remoteType: "Type a request",
 		remoteFull: "Full control is on: any app there, without asking.",
 		remoteState: (state: RemoteState) =>
@@ -187,6 +189,6 @@ export const messages = skydeckPlugin.messages({
 		turnOn: "Turn on full control",
 		turnOff: "Turn off full control",
 		askApp: "Let the agent use an app",
-		askSteps: "Approve steps on this Mac",
+		askSteps: "Approve steps",
 	},
 });

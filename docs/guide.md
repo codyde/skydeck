@@ -87,6 +87,7 @@ Skydeck can work on a Linux desktop you reach over SSH, while you type in Pi on 
 
 Good to know:
 
+- **It asks like your Mac does at first:** before it uses a new app, and before risky steps. **Stop asking on this computer** on its page turns on full control there.
 - **It connects as your own `ssh` does**, and can't answer questions. `ssh` to it has to work in a terminal without a password.
 - **Someone has to be signed in there, and the screen unlocked.** Skydeck wakes the display, but never unlocks it. Omarchy locks after a few idle minutes.
 - **It uses the real mouse and keyboard focus there.** Someone sitting at it will notice.

@@ -72,6 +72,12 @@ const HOW = `You can see and operate apps on the user's Mac with ${LOOK}, ${ACT}
 const ASKING = `- Set \`sensitive: true\` when steps send, buy, share, delete or can't be undone. A person is asked; a "no" is final: don't try another way.`;
 const FULL = `- The user gave you full control: use any app without asking and finish the task in one go (${ASK_APP} is not needed). Nothing stops a wrong step now, so keep to what they asked for: send, buy, share or delete only when the task calls for it, and open no more private content than it needs.`;
 
+/** Which computer a question is about, when it isn't this Mac. */
+const on = ({ ref }: Held): string => {
+	const host = ref.host?.value ?? "";
+	return host === "" ? "" : ` on ${hostName(host)}, over SSH`;
+};
+
 /** What is different on a computer over SSH. */
 const elsewhere = (host: string) =>
 	`- This computer isn't the user's Mac: it is ${hostName(host)}, a Linux desktop (Omarchy, with Hyprland) reached over SSH. Read "Mac" above as that. Your files and commands are elsewhere, not on it. Its shortcuts use ctrl (ctrl+l, ctrl+t) and there is no menu bar. A window that says nothing of its controls, like a terminal, is worked by its picture with \`x\` and \`y\`. When its screen is locked, only the user unlocks it: say so and stop.`;
@@ -384,7 +390,8 @@ async function questionOf(
 		if (allowed) return undefined;
 		return {
 			key,
-			raise: (at) => raiseAsAgents(AllowApp, { input: app, why: `The agent wants to use ${app.name}.` }, at),
+			raise: (at) =>
+				raiseAsAgents(AllowApp, { input: app, why: `The agent wants to use ${app.name}${on(held)}.` }, at),
 		};
 	}
 	// The server checks the rest of the arguments against the method's schema.
@@ -394,7 +401,8 @@ async function questionOf(
 	if (steps.length > 8_000) throw new Error("These steps are too long to show a person whole: take fewer at once.");
 	return {
 		key,
-		raise: (at) => raiseAsAgents(AllowSteps, { input: { app, steps, because }, why: `Steps in ${app}.` }, at),
+		raise: (at) =>
+			raiseAsAgents(AllowSteps, { input: { app, steps, because }, why: `Steps in ${app}${on(held)}.` }, at),
 	};
 }
 

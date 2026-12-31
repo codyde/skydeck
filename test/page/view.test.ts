@@ -135,6 +135,8 @@ it("adds a computer over SSH, says what it needs, and takes requests by typing",
 	await page.browser.wait('document.querySelector("[data-skydeck-remote]") === null');
 	assert.equal(await page.browser.evaluate('document.querySelector("[data-skydeck-rail]") === null'), true);
 	await shot("remote-ready");
+	await page.browser.click("[data-skydeck-stop-asking]");
+	await page.browser.wait('document.querySelector("[data-skydeck-stop-asking]") === null');
 	await page.browser.click("[data-skydeck-home-type]");
 	await page.browser.wait('document.querySelector("[data-coding-start]") !== null');
 });
