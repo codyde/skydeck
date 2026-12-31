@@ -16,6 +16,7 @@
 		"*.tsx",
 		"*.css",
 		"plugin.json",
+		"tsconfig.json",
 		"docs",
 		"CHANGELOG.md"
 	],
