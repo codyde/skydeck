@@ -179,6 +179,8 @@ export const messages = skydeckPlugin.messages({
 		voiceTurnOff: "Turn off voice",
 		noHelper:
 			"Skydeck's Mac helper couldn't be downloaded. Check the connection and try again, or build it yourself: see Skydeck's troubleshooting page.",
+		voiceInSpace:
+			"Voice is on in your Skydeck space, where each live session gets its thread. To talk about this chat, use the Go live button beside Send. To move voice here, turn it off in the space first.",
 		voiceNeedsSession: "Voice needs a computer inside a session: there is nobody to talk to here.",
 		spoken: "Said on the Mac",
 		typed: "Typed on the Mac",

@@ -167,6 +167,9 @@ it("sends what is said as the person's message, clears the screen when it is ans
 	mac.say({ type: "live", on: false });
 	await waitFor(async () => (/empty thread removed/.test(await events()) ? true : undefined));
 
+	// A chat's own computer doesn't take the voice, and the sessions with it, out of the space.
+	await assert.rejects(setVoice(true), /voice is on in the Skydeck space/);
+
 	mac.say({ type: "off" });
 	await mac.until(({ type }) => type === "quit");
 	await waitFor(async () => ((await readdir(folder)).some((each) => each.endsWith(".sock")) ? undefined : true));

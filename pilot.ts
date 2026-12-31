@@ -1346,6 +1346,12 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			connected: self.derive([connected], ([value]) => value),
 			missing: self.derive([missing], ([value]) => value),
 			turnOn: async (next) => {
+				const now = voice.value;
+				// It would leave the space without a word, and its sessions with it: a chat is spoken to from there too.
+				if (now?.space !== undefined && next.session !== undefined && now.person === next.person)
+					throw invalid("args", "skydeck: voice is on in the Skydeck space", {
+						message: messages.message("voiceInSpace"),
+					});
 				await listen();
 				voice.set(next);
 				keep(next.computer);

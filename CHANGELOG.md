@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.22.3]
+
+- Turning on voice in a chat no longer moves it out of your Skydeck space, and its live sessions out of the list, without a word.
+
 ## [0.22.2]
 
 - **Windows in full screen or side by side are read again.** macOS can lay an empty strip over their top, which was taken for the window.
