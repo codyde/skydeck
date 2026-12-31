@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.21.1]
+
+- On npm too, as `@codyde/pi-roam-skydeck`.
+
 ## [0.21.0]
 
 - **Faster with models on your own computer.** Skydeck measures how fast the model you chose reads. A slow reader gets its instructions as you go live, and screens without the picture unless it asks for one. Any other model gets everything, as before.

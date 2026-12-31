@@ -19,6 +19,8 @@ You need a Mac with macOS 14 or later, Pi Roam 1.12 or later, and a model connec
 
 3. Click **Look up**, then **Install**.
 
+It is on npm too, as `npm:@codyde/pi-roam-skydeck`. That works where Pi runs on a Node that comes with npm. The Pi Roam 1.12 Mac app's doesn't, so use the `git:` address there.
+
 ### 2. Get your Mac ready
 
 1. Point at **+ New** at the top of the sidebar, click the **⋯** on its right, and choose **New Skydeck**. It opens on its own page.

@@ -49,4 +49,6 @@ helper/build.sh
 
 With `SKYDECK_SIGN="<signing identity>"`, macOS keeps the microphone permission from one build to the next. Skydeck leaves a build alone when it is at least as new as the one the plugin wants.
 
+`npm publish` puts a version on npm: only what `files` in `package.json` names goes in. To test exactly that, unpack `npm pack`'s file and run the tests with `SKYDECK_TEST_PACKAGE=<its package folder>`.
+
 `helper/release.sh` builds, signs and notarizes a release, and writes its checksum to `helper-app.ts`.

@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
+/** The sources, or an unpacked npm package of them, to test what is published. */
+const ROOT = process.env.SKYDECK_TEST_PACKAGE ?? fileURLToPath(new URL("../", import.meta.url));
 
 /** The plugin copied into a new folder, removed after the file's tests: its path. */
 export async function pluginCopy(): Promise<string> {
