@@ -51,6 +51,8 @@ The agent asks before it uses an app for the first time. Say yes, and watch it w
 | Talk about the chat you have open | Click **Go live here** beside Send |
 | Tell it how you like things | Say "remember that…", or write it under **Preferences** on the Skydeck page |
 | Choose the apps it may use | **Allowed apps** in **Computer settings** |
+| Let it use Pi's own window | **Steer Pi** in **Computer settings** |
+| Choose the model it uses live | **Model for live sessions** in **Computer settings** |
 | Choose when it asks you | **Ask me before** in **Computer settings** |
 
 The Deck is the dark strip that hangs from the menu bar while Skydeck listens or works. **Computer settings** is at the bottom of the Skydeck page. There is more in the [guide](docs/guide.md): live sessions, a Computer for one chat only, and words it keeps hearing wrong.
@@ -59,7 +61,7 @@ The Deck is the dark strip that hangs from the menu bar while Skydeck listens or
 
 - **What it sees leaves your Mac.** Pictures and text of the windows it uses go to the model provider you use in Pi.
 - **It asks before risky steps**, such as sending, buying and deleting. **Full control** turns that off, for every app. Leave it off until you trust it.
-- **Some apps are always off limits:** password managers, System Settings, Keychain Access and Pi itself.
+- **Some apps are always off limits:** password managers, System Settings and Keychain Access. Pi itself is too, unless you turn on **Steer Pi**.
 - **It isn't a sandbox.** An agent that can run commands on your Mac can get around these limits. See [safety](docs/safety.md).
 
 ## Help

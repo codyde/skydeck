@@ -10,6 +10,7 @@ import {
 	useMessages,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
+import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { type CSSProperties, useState } from "react";
 import type { Ask, ComputerKind, SetupState, Switch } from "./contract.ts";
 import frost from "./frost.module.css";
@@ -17,6 +18,7 @@ import { Button } from "./frost-button.tsx";
 import { messages } from "./messages.ts";
 import { useOwnFonts } from "./own-fonts.ts";
 import { Preferences } from "./preferences.tsx";
+import { PERSONS_OWN } from "./risk.ts";
 
 export const COMPUTER_READ = [
 	"paused",
@@ -30,6 +32,8 @@ export const COMPUTER_READ = [
 	"place",
 	"setup",
 	"preferences",
+	"steer",
+	"model",
 ] as const;
 
 const INFO = ["info"] as const;
@@ -56,12 +60,14 @@ const DOT: CSSProperties = {
 };
 
 export function ComputerScreen({ held, workspace }: ThingViewProps<typeof ComputerKind, typeof COMPUTER_READ>) {
-	const { paused, ask, apps, shot, activity, full, voice, voiceNote, place, setup, preferences } = held.data;
+	const { paused, ask, apps, shot, activity, full, voice, voiceNote, place, setup, preferences, steer, model } =
+		held.data;
 	const { control, edit } = held.can;
 	useOwnFonts();
 	// In Pi itself every chat has it, and its live sessions have no place of their own yet.
 	const at = useWorkspace(workspace, INFO);
 	const shared = at.kind === "ready" && at.held.data.info.kind === Pi.name;
+	const models = useSessionModels(workspace, place === "space" ? "new" : "own");
 	// Stop has its own action: nothing else under way ever holds it back.
 	const stopping = useAction(held);
 	const editing = useAction(held);
@@ -151,17 +157,62 @@ export function ComputerScreen({ held, workspace }: ThingViewProps<typeof Comput
 					)}
 				</Stack>
 				<Stack gap="xSmall">
+					<strong>{t("model")}</strong>
+					<Text>{t(model === null ? "modelAuto" : "modelOwn")}</Text>
+					<div data-skydeck-model style={ROW}>
+						<ModelPicker
+							models={models.kind === "ready" ? models.rows : undefined}
+							value={model}
+							{...(edit === undefined
+								? {}
+								: { onChange: (next) => void editing.run((ctx) => edit.setModel({ model: next }, ctx)) })}
+						/>
+						{edit !== undefined && model !== null && (
+							<Button
+								data-skydeck-model-auto
+								hierarchy="tertiary"
+								onClick={() => editing.run((ctx) => edit.setModel({ model: null }, ctx))}
+							>
+								{t("modelLetPick")}
+							</Button>
+						)}
+					</div>
+					<ErrorLine
+						text={
+							models.kind === "failed" ? models.error : models.kind === "unavailable" ? models.why : undefined
+						}
+					/>
+				</Stack>
+				<Stack gap="xSmall">
 					<strong>{t("full")}</strong>
 					<Text>{t(full ? "fullOn" : "fullOff")}</Text>
 					{edit !== undefined && (
 						<div style={ROW}>
 							<Button
 								data-skydeck-full={full ? "on" : "off"}
+								title={PERSONS_OWN}
 								hierarchy="secondary"
 								pending={editing.pending}
 								onClick={() => editing.run((ctx) => edit.setFull({ full: !full }, ctx))}
 							>
 								{t(full ? "turnOff" : "turnOn")}
+							</Button>
+						</div>
+					)}
+				</Stack>
+				<Stack gap="xSmall">
+					<strong>{t("steer")}</strong>
+					<Text>{t(steer ? "steerOn" : "steerOff")}</Text>
+					{edit !== undefined && (
+						<div style={ROW}>
+							<Button
+								data-skydeck-steer={steer ? "on" : "off"}
+								hierarchy="secondary"
+								pending={editing.pending}
+								onClick={() => editing.run((ctx) => edit.setSteer({ steer: !steer }, ctx))}
+								title={PERSONS_OWN}
+							>
+								{t(steer ? "steerTurnOff" : "steerTurnOn")}
 							</Button>
 						</div>
 					)}
@@ -199,7 +250,7 @@ export function ComputerScreen({ held, workspace }: ThingViewProps<typeof Comput
 										value={name}
 										onChange={(event) => setName(event.currentTarget.value)}
 									/>
-									<Button hierarchy="secondary" pending={editing.pending} type="submit">
+									<Button hierarchy="secondary" pending={editing.pending} title={PERSONS_OWN} type="submit">
 										{t("add")}
 									</Button>
 								</form>
@@ -212,6 +263,7 @@ export function ComputerScreen({ held, workspace }: ThingViewProps<typeof Comput
 									<Button
 										aria-pressed={ask === each}
 										data-skydeck-ask={each}
+										title={PERSONS_OWN}
 										disabled={edit === undefined}
 										hierarchy={ask === each ? "primary" : "tertiary"}
 										key={each}

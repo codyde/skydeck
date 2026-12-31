@@ -60,6 +60,17 @@ These are in **Computer settings**, at the bottom of the Skydeck page:
 - **Allowed apps**: the apps it may see and use. The agent can ask you to add one.
 - **Ask me before**: risky steps (the default), every step, or nothing.
 - **Full control**: any app except the ones always off limits, without asking.
+- **Steer Pi**: Pi's own window too, so you can say "open the release notes chat and ask it to add the fix". What it writes there goes out in your name. It still can't approve requests or change these settings.
+
+## Choose the model
+
+**Model for live sessions**, in **Computer settings**, sets the model that does the work. Left alone, Skydeck uses the fastest one it was tested with that you have connected.
+
+- Pick one that can see pictures. One that can't works from the names of the controls alone, and misses more.
+- A change counts from the next live session.
+- If the model isn't available, the Deck says so and nothing is sent to another one.
+- A small, fast model still looks ahead while you speak, when you have one connected that Skydeck knows. See [where your data goes](safety.md#where-your-data-goes).
+- Chats, and holding the keys to say one thing, use the chat's own model.
 
 ## Preferences
 

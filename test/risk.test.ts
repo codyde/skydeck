@@ -79,6 +79,8 @@ it("never operates Pi, the driver, password managers or System Settings", () => 
 		assert.ok(neverAllowed(bundle), bundle);
 	}
 	assert.ok(!neverAllowed("com.apple.TextEdit"));
+	assert.ok(!neverAllowed("com.earendil.pi-roam", true), "once a person lets it steer Pi");
+	assert.ok(neverAllowed("com.earendil.other", true) && neverAllowed("skydeck.helper", true));
 });
 
 it("reads keys in any spelling, and finds the smallest element at a point", () => {

@@ -16,6 +16,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
+import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { Ahead, App, Ask, ComputerId, ComputerKind, Entry, METHODS, Preference, Recap, Shot } from "./contract.ts";
 import { Desk, Refused } from "./desk.ts";
 import { type Driver, DriverError } from "./driver.ts";
@@ -24,6 +25,7 @@ import { hud } from "./hud.ts";
 import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { clean, isSecret } from "./preferences.ts";
+import { isPi } from "./risk.ts";
 
 const Stored = obj({ paused: bool(), ask: Ask, apps: arr(App) });
 type Stored = Static<typeof Stored>;
@@ -59,6 +61,17 @@ export const Preferences = skydeckPlugin.thingValue(ComputerKind, "preferences",
 });
 const PREFERENCES_MAX = 50;
 
+/** Whether a person let agents operate Pi's own window: off until they do. */
+export const Steer = skydeckPlugin.thingValue(ComputerKind, "steer", { version: 1, schema: bool(), empty: false });
+
+/** The model a person chose for live sessions; none: Skydeck picks. */
+const Chosen = obj({ choice: union([ModelChoice, nul()]) });
+export const Model = skydeckPlugin.thingValue(ComputerKind, "model", {
+	version: 1,
+	schema: Chosen,
+	empty: { choice: null } as Static<typeof Chosen>,
+});
+
 /** A pause longer than this is no thought: another request, most likely. */
 const THINKING_MAX_MS = 5 * 60_000;
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
@@ -75,6 +88,10 @@ export const Work = skydeckPlugin.local("work", {
 		shot: union([Shot, nul()]),
 		activity: arr(Entry),
 		full: bool(),
+		steer: bool(),
+		model: union([ModelChoice, nul()]),
+		setSteer: method(obj({ steer: bool() })),
+		setModel: method(obj({ model: union([ModelChoice, nul()]) })),
 		recaps: arr(Recap),
 		addRecap: method(Recap),
 		preferences: arr(Preference),
@@ -96,6 +113,8 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Dr
 	host.serve(Work, ({ computer }, self) => {
 		const settings = Settings.at(self, computer);
 		const full = Full.at(self, computer);
+		const steer = Steer.at(self, computer);
+		const model = Model.at(self, computer);
 		const recaps = Recaps.at(self, computer);
 		const preferences = Preferences.at(self, computer);
 		const shot = self.writable<Shot | null>(null);
@@ -116,7 +135,7 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Dr
 				close: () => undefined,
 			},
 			session: `skydeck-${computer}`,
-			settings: () => ({ ...settings.value.value, full: full.value.value }),
+			settings: () => ({ ...settings.value.value, full: full.value.value, steer: steer.value.value }),
 			show: (next) => shot.set(next),
 			trace: (kind, ms, failed) =>
 				log(`step: ${kind} ${seconds(ms)}${failed === undefined ? "" : `, failed: ${failed}`}`),
@@ -146,6 +165,8 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Dr
 			ask: self.derive([settings.value], ([value]) => value.ask),
 			apps: self.derive([settings.value], ([value]) => value.apps),
 			full: self.derive([full.value], ([value]) => value),
+			steer: self.derive([steer.value], ([value]) => value),
+			model: self.derive([model.value], ([value]) => value.choice),
 			recaps: self.derive([recaps.value], ([value]) => value),
 			preferences: self.derive([preferences.value], ([value]) => value),
 			prefer: async ({ text: words, how }, ctx) => {
@@ -198,7 +219,9 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Dr
 				said(async () => {
 					const app = await desk.find(name);
 					const allowed =
-						full.value.value || settings.value.value.apps.some(({ bundle }) => bundle === app.bundle);
+						(steer.value.value && isPi(app.bundle)) ||
+						full.value.value ||
+						settings.value.value.apps.some(({ bundle }) => bundle === app.bundle);
 					return { app, allowed, key: `app:${app.bundle}` };
 				}),
 			approve: async ({ key }) => {
@@ -208,7 +231,7 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Dr
 			grantApp: ({ app: name }, ctx) =>
 				said(async () => {
 					const app = await desk.find(name);
-					if (full.value.value) return app;
+					if (full.value.value || isPi(app.bundle)) return app;
 					if (settings.value.value.apps.some(({ bundle }) => bundle === app.bundle)) return app;
 					if (!desk.take(`app:${app.bundle}`)) throw new Refused(`A person must allow ${app.name} first.`);
 					await settings.update(allow(app), ctx);
@@ -228,8 +251,19 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: () => Dr
 				if (!on) desk.forget();
 				return full.update(() => on, ctx);
 			},
+			setSteer: async ({ steer: on }, ctx) => {
+				if (!on) desk.forget();
+				log(`steering Pi ${on ? "on" : "off"}`);
+				return steer.update(() => on, ctx);
+			},
+			setModel: ({ model: choice }, ctx) => model.update(() => ({ choice }), ctx),
 			setAsk: ({ ask }, ctx) => settings.update((now) => ({ ...now, ask }), ctx),
-			addApp: ({ app: name }, ctx) => said(async () => settings.update(allow(await desk.find(name)), ctx)),
+			addApp: ({ app: name }, ctx) =>
+				said(async () => {
+					const app = await desk.find(name);
+					// Steering is its own switch: taken back, nothing of it stays.
+					return isPi(app.bundle) ? null : settings.update(allow(app), ctx);
+				}),
 			removeApp: ({ bundle }, ctx) => {
 				desk.forget();
 				return settings.update((now) => ({ ...now, apps: now.apps.filter((app) => app.bundle !== bundle) }), ctx);

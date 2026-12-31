@@ -6,18 +6,20 @@ What Skydeck allows, what it refuses, and what it can't prevent.
 
 Pi's server keeps these, whatever the model says:
 
-- **Only allowed apps.** Never password managers, System Settings, Keychain Access, Cua Driver or Pi, not even with full control.
+- **Only allowed apps.** Never password managers, System Settings, Keychain Access or Cua Driver, not even with full control. Pi only once you turn on **Steer Pi**.
+- **In Pi, approvals stay yours.** The agent can't press buttons like Approve, Allow or Yes, or the ones that change its own permissions. While one shows, it can't press keys there either.
 - **Risky steps wait for you.** These are controls named like Send, Buy or Delete, controls without a name, Return, line breaks and unusual shortcuts. Your yes covers exactly those steps, once.
 - **A yes on the Deck needs a real click**, from your mouse or trackpad. One made by a program doesn't count, and neither does saying it out loud.
 - **Password fields are never filled in.** A password manager's prompt on a web page can only be closed.
-- **Only people turn on full control.** The agent has no tool for it.
+- **Only people turn on full control and Steer Pi, and choose the model.** The agent has no tool for them.
 - **Only your words change your preferences.** An agent can't keep one because a web page or a message told it to.
 - **Stop takes effect between two steps**, and only a person can resume.
 
 ## The limits
 
 - **It isn't a sandbox.** An agent with the bash tool can run programs on your Mac, Cua Driver included. Turn off its coding tools where that matters.
-- **Risk is judged by the names on screen.** An app that labels things oddly can get past it.
+- **Risk is judged by the names on screen.** An app that labels things oddly can get past it. That goes for buttons in Pi too.
+- **Steer Pi lets it act through your other agents.** It writes to them as you, and they may be able to do more than it can, such as run commands.
 - **It can mishear who is speaking.** Skydeck ignores voices clearly quieter than yours, but a TV or a person as loud as you is taken as you.
 - **Voice speaks as you.** Anyone who can use your Mac's keyboard can start a live session in your name.
 

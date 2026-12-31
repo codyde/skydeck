@@ -15,9 +15,12 @@ import {
 	type Element,
 	isManagerPage,
 	isManagers,
+	isPi,
 	isSecret,
 	managerOf,
 	neverAllowed,
+	PI,
+	persons,
 	reasonToAsk,
 	riskOf,
 	targetOf,
@@ -49,6 +52,8 @@ export type DeskParts = {
 		readonly apps: readonly App[];
 		/** Full control: any app but the never allowed ones, and no questions. */
 		readonly full: boolean;
+		/** Whether Pi's own window may be operated. */
+		readonly steer?: boolean;
 	};
 	readonly show: (shot: Shot) => void;
 	readonly log: (entry: Entry) => void;
@@ -147,11 +152,11 @@ export class Desk {
 
 	/** The apps there are to name: every one but the never allowed, or those a person allowed. */
 	async apps(): Promise<string[]> {
-		const { apps, full } = this.#parts.settings();
-		if (!full) return apps.map(({ name }) => name);
+		const { apps, full, steer } = this.#parts.settings();
+		if (!full) return [...apps.map(({ name }) => name), ...(steer === true ? [PI.name] : [])];
 		const { structured } = await this.#call("list_apps", {});
 		return rows(structured.apps)
-			.filter((each) => !neverAllowed(text(each.bundle_id)))
+			.filter((each) => !neverAllowed(text(each.bundle_id), steer))
 			.map((each) => text(each.name));
 	}
 
@@ -196,6 +201,8 @@ export class Desk {
 				const opened = await this.#read(before.app, false);
 				return this.#ahead(opened.seen, text(opened.raw.tree_markdown));
 			}
+			// A click in Pi may send words to an agent: that waits for all they say.
+			if (isPi(before.app.bundle) && "click" in step) throw new Refused("Not in Pi.");
 			const { seen } = await this.#read(before.app, false);
 			const taken: Step =
 				"click" in step
@@ -405,7 +412,12 @@ export class Desk {
 				`No app called ${name} on this Mac.${near.length > 0 ? ` Near: ${near.slice(0, 8).join(", ")}.` : ""}`,
 			);
 		}
-		if (neverAllowed(app.bundle)) {
+		if (isPi(app.bundle) && this.#parts.settings().steer !== true) {
+			throw new Refused(
+				"Pi is off limits until the person turns on “Steer Pi” in Computer settings, at the bottom of the Skydeck page.",
+			);
+		}
+		if (neverAllowed(app.bundle, this.#parts.settings().steer)) {
 			throw new Refused(`${app.name} is never operated by an agent: it holds secrets, permissions or approvals.`);
 		}
 		return app;
@@ -452,13 +464,14 @@ export class Desk {
 
 	/** Refuses an app whose permission a person has taken back since it was seen. */
 	#checkAllowed(app: App): void {
-		const { apps, full } = this.#parts.settings();
+		const { apps, full, steer } = this.#parts.settings();
+		if (steer === true && isPi(app.bundle)) return;
 		if (!neverAllowed(app.bundle) && (full || apps.some(({ bundle }) => bundle === app.bundle))) return;
 		throw new Refused(`${app.name} isn't allowed here any more.`);
 	}
 
 	async #allowedApp(name: string | undefined): Promise<App> {
-		const { apps, full } = this.#parts.settings();
+		const { apps, full, steer } = this.#parts.settings();
 		const known = apps.map((each) => each.name).join(", ") || "none yet";
 		if (name === undefined) {
 			if (this.#seen === undefined) throw new Refused(`Say which app.${full ? "" : ` Allowed: ${known}.`}`);
@@ -468,6 +481,7 @@ export class Desk {
 			.trim()
 			.toLowerCase()
 			.replace(/\.app$/, "");
+		if (["pi", PI.name.toLowerCase(), PI.bundle].includes(wanted)) return steer === true ? PI : this.find(PI.bundle);
 		const app = apps.find((each) => each.bundle.toLowerCase() === wanted || each.name.toLowerCase() === wanted);
 		// Any installed app; `find` refuses the never allowed ones.
 		if (app === undefined && full) return this.find(name);
@@ -822,6 +836,10 @@ function checkManager(step: Step, seen: Seen): void {
 /** Refuses a step that lacks what it needs, or would put text in a password field. */
 function checkStep(step: Step, seen: Seen): void {
 	checkManager(step, seen);
+	if (isPi(seen.app.bundle)) {
+		const theirs = persons(step, [...seen.elements.values()], seen.partial);
+		if (theirs !== undefined) throw new Refused(theirs);
+	}
 	const placed = step.on !== undefined || step.find !== undefined || (step.x !== undefined && step.y !== undefined);
 	if (step.on !== undefined && !seen.elements.has(step.on)) {
 		throw new Refused(`There is no element [${step.on}] in this view.`);

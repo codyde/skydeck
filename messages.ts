@@ -91,9 +91,21 @@ export const messages = skydeckPlugin.messages({
 		activity: "Activity",
 		full: "Full control",
 		fullOff:
-			"Let the agent use any app without asking, and send, buy or delete when the task calls for it. Password managers, System Settings and Pi stay off limits.",
+			"Let the agent use any app without asking, and send, buy or delete when the task calls for it. Password managers and System Settings stay off limits, and so does Pi unless you turn on Steer Pi.",
 		fullOn:
 			"On. The agent uses any app without asking you. What it sees goes to your model provider. Stop still works at any time.",
+		steer: "Steer Pi",
+		steerOff:
+			"Let the agent use Pi's own window: open chats, change pages, and write to your other agents in your name. Approving requests and changing its own permissions stay yours.",
+		steerOn:
+			"On. The agent can use Pi's window and write in your chats as you. It can't approve requests or change these settings.",
+		steerTurnOn: "Turn on steering Pi",
+		steerTurnOff: "Turn off steering Pi",
+		model: "Model for live sessions",
+		modelAuto: "Automatic: Skydeck uses the fastest model it was tested with that you have connected.",
+		modelOwn:
+			"Live sessions use this model from the next one on. Pick one that can see pictures. A small, fast model still looks ahead while you speak.",
+		modelLetPick: "Go back to automatic",
 		space: "Its own space",
 		spaceOffer:
 			"Give live sessions a place of their own: a Skydeck space at the top of your Pi, where each one gets a thread named after what you did. This moves the voice, the allowed apps and full control there. In this chat the agent goes back to asking.",

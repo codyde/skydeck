@@ -41,8 +41,9 @@ import {
 	thingTools,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { AllowApp, AllowSteps, ComputerId, ComputerKind, type Look, Steps } from "./contract.ts";
+import { AllowApp, AllowSteps, ComputerId, ComputerKind, type Look } from "./contract.ts";
 import { LENDING, serveLookout } from "./lookout.ts";
+import { LooseStep, stepsOf } from "./loose-steps.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { preferencesPrompt } from "./preferences.ts";
 
@@ -69,6 +70,8 @@ const HOW = `You can see and operate apps on the user's Mac with ${LOOK}, ${ACT}
 const ASKING = `- Set \`sensitive: true\` when steps send, buy, share, delete or can't be undone. A person is asked; a "no" is final: don't try another way.`;
 const FULL = `- The user gave you full control: use any app without asking and finish the task in one go (${ASK_APP} is not needed). Nothing stops a wrong step now, so keep to what they asked for: send, buy, share or delete only when the task calls for it, and open no more private content than it needs.`;
 
+const STEER = `- The user lets you operate Pi's own window too (app "Pi"): open chats and pages, write to agents in them. What you write there goes out in the user's name, so write only what they asked for. Never answer Pi's questions for them (Approve, Allow, Yes) or change what you may do: they press those. Your own chat is in that window too: don't write in it.`;
+
 type Held = HeldThing<typeof ComputerKind>;
 type Picture = { type: "image"; data: string; mimeType: string };
 
@@ -94,7 +97,7 @@ export default defineFacet((host, self) => {
 					{
 						key: "computer",
 						render: () =>
-							`${HOW}\n${nearest.ref.full?.value === true ? FULL : ASKING}\n${preferencesPrompt(nearest.ref.preferences?.value ?? [], REMEMBER)}`,
+							`${HOW}\n${nearest.ref.full?.value === true ? FULL : ASKING}\n${nearest.ref.steer?.value === true ? `${STEER}\n` : ""}${preferencesPrompt(nearest.ref.preferences?.value ?? [], REMEMBER)}`,
 					},
 				],
 			};
@@ -162,7 +165,7 @@ function act(held: Held) {
 			description:
 				"Takes 1 to 20 steps in an app and answers with what changed. Give `view` (the look the steps come from) or " +
 				"`app` (its front window, whatever it is). A step acts on `on` ([number] in `view`), `find` (the words on it, " +
-				"looked up when its turn comes) or `x`,`y`. `do`: click (`button`, `count`), type (`text`; without a target, " +
+				"looked up when its turn comes) or `x`,`y`. `do` is one of: click (`button`: left or right, `count`: 2 for a double-click), type (`text`; without a target, " +
 				'into the focused field), set (`text`: a pop-up, slider or field\'s whole value), key (`key`: "tab", ' +
 				'"cmd+s"), menu (`path`: ["File", "Export…"]), scroll (`direction`, `amount`), drag (`x`,`y` to `toX`,`toY`), ' +
 				"until (`find` shows, or is `gone`; without `find`, the window is quiet; at most `ms`), wait (`ms`), point (a " +
@@ -171,7 +174,7 @@ function act(held: Held) {
 			parameters: ActParameters,
 			structuredOutputSchema: TextAnswer,
 			execute: async (args, _api, context) => {
-				const done = await chord((ctx) => used(held).run(args, ctx), context);
+				const done = await chord((ctx) => used(held).run({ ...args, steps: stepsOf(args.steps) }, ctx), context);
 				if (done.look !== null) return shown(done.look, `${done.report}\n\n`);
 				return { output: [{ type: "text" as const, text: done.report }], structuredOutput: { text: done.report } };
 			},
@@ -183,7 +186,8 @@ function act(held: Held) {
 const ActParameters = obj({
 	view: opt(str({ max: 60 })),
 	app: opt(str({ max: 300 })),
-	steps: Steps,
+	// Read by `stepsOf`, here and where the question is asked.
+	steps: arr(LooseStep),
 	sensitive: opt(bool()),
 });
 
@@ -353,8 +357,9 @@ async function questionOf(
 			raise: (at) => raiseAsAgents(AllowApp, { input: app, why: `The agent wants to use ${app.name}.` }, at),
 		};
 	}
-	// The server checks the arguments against the method's schema.
-	const { app, steps, because, key } = await chord((ctx) => used(held).plan(args as never, ctx), context);
+	// The server checks the rest of the arguments against the method's schema.
+	const asked = { ...args, steps: stepsOf(Array.isArray(args.steps) ? (args.steps as LooseStep[]) : []) };
+	const { app, steps, because, key } = await chord((ctx) => used(held).plan(asked as never, ctx), context);
 	if (because === "") return undefined;
 	if (steps.length > 8_000) throw new Error("These steps are too long to show a person whole: take fewer at once.");
 	return {

@@ -53,7 +53,12 @@ export function fakeDriver(): FakeDriver {
 			if (how?.fresh === true || how?.window === true || fake.opens) fake.windowless = false;
 		},
 		running: async (bundle) => {
-			const pid = { "com.apple.Notes": 7, "com.1password.1password": 8, "com.apple.mail": 9 }[bundle];
+			const pid = {
+				"com.apple.Notes": 7,
+				"com.1password.1password": 8,
+				"com.apple.mail": 9,
+				"com.earendil.pi-roam": 10,
+			}[bundle];
 			return pid === undefined ? [] : [{ pid, seen: !fake.unseen.includes(pid) }];
 		},
 		front: async () => "com.apple.Notes",
@@ -64,6 +69,7 @@ export function fakeDriver(): FakeDriver {
 						{ bundle_id: "com.apple.Notes", name: "Notes", pid: 7, running: true },
 						{ bundle_id: "com.1password.1password", name: "1Password", pid: 8, running: true },
 						{ bundle_id: "com.apple.mail", name: "Mail", pid: 9, running: true },
+						{ bundle_id: "com.earendil.pi-roam", name: "Pi Roam", pid: 10, running: true },
 					],
 				});
 			}

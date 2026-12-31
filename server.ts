@@ -26,7 +26,7 @@ import { AllowApp, AllowSteps, ComputerKind } from "./contract.ts";
 import { cuaDriver, type Driver } from "./driver.ts";
 import { serveFonts } from "./fonts.ts";
 import { FOLDER, haveHelper } from "./helper-app.ts";
-import { Full, Preferences, Recaps, Settings, serveWork, Work } from "./live.ts";
+import { Full, Model, Preferences, Recaps, Settings, Steer, serveWork, Work } from "./live.ts";
 import { messages } from "./messages.ts";
 import { Pilot, servePilot } from "./pilot.ts";
 import { Setup, serveSetup } from "./setup.ts";
@@ -43,7 +43,7 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 	serveSpace(host);
 	serveFonts(host, join(FOLDER, "fonts"));
 	thingServer(host, ComputerKind, {
-		values: [Settings, Full, Recaps, Preferences],
+		values: [Settings, Full, Recaps, Preferences, Steer, Model],
 		implement: ({ thing, workspace, caller, self }) => {
 			const work = self.get(Work, { computer: thing });
 			const pilot = self.get(Pilot, {});
@@ -68,6 +68,8 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 				ask: () => work.ask,
 				apps: () => work.apps,
 				full: () => work.full,
+				steer: () => work.steer,
+				model: () => work.model,
 				recaps: () => work.recaps,
 				preferences: () => work.preferences,
 				shot: () => work.shot,
@@ -122,6 +124,14 @@ export function serveComputers(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 				},
 				setPaused: (args, ctx) => work.setPaused(args, ctx),
 				setFull: (args, ctx) => work.setFull(args, ctx),
+				setSteer: async (args, ctx) => {
+					if (ctx.principal?.kind !== "person") throw forbidden("skydeck: a person lets agents steer Pi");
+					return work.setSteer(args, ctx);
+				},
+				setModel: async (args, ctx) => {
+					if (ctx.principal?.kind !== "person") throw forbidden("skydeck: a person chooses the model");
+					return work.setModel(args, ctx);
+				},
 				setAsk: (args, ctx) => work.setAsk(args, ctx),
 				addApp: (args, ctx) => work.addApp(args, ctx),
 				removeApp: (args, ctx) => work.removeApp(args, ctx),

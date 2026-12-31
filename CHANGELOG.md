@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.19.0]
+
+- **Steer Pi**: a switch in **Computer settings** that lets the agent use Pi's own window: open chats, change pages and write to other agents. Off until you turn it on. Approving requests and changing Skydeck's permissions stay yours.
+- **Model for live sessions**: choose any model you have connected, or leave it on automatic. If your choice isn't available, Skydeck says so instead of using another one.
+- Smaller models work better: a step written as "double_click" or "press" is understood, where some model services ended the whole run over it.
+
 ## [0.18.2]
 
 - Several preferences in one session: the second and third were refused because the check held your earlier sentences against them. It now looks only for the words a rule comes from.

@@ -17,7 +17,7 @@ import { defineExtension, defineTask, ROOT_CONVERSATION_ID } from "@earendil-wor
 import { SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Beside, closeAside, mainModel, openAside, placeSummary, recent } from "./aside.ts";
 import { DIRECTED, pick, SCOUTS } from "./choices.ts";
-import { Lookout } from "./lookout-contract.ts";
+import { Lookout, NOT_OFFERED } from "./lookout-contract.ts";
 import { KeptModels } from "./models-kept.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { isYes, KEEP_PROMPT, keepAsk } from "./preferences.ts";
@@ -134,10 +134,15 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 					return null;
 				},
 				terms: async () => ((await kept.with())?.getModels() ?? []).map(({ name, id }) => name || id),
-				openAside: async ({ name, about }, ctx) => {
+				openAside: async ({ name, about, choice }, ctx) => {
 					const at = beginning();
-					const offered = await ctx.get(SessionModels, { workspace: session, agents: "own" });
-					const rows = await withTicks(offered, "worker")?.list({}, ctx);
+					const models = await ctx.get(SessionModels, { workspace: session, agents: "own" });
+					const rows = await withTicks(models, "worker")?.list({}, ctx);
+					const offered = (rows ?? []).some(
+						({ provider, models }) =>
+							provider === choice?.provider && models.some(({ model }) => model === choice.model),
+					);
+					if (choice !== undefined && !offered) throw invalid("args", `skydeck: ${NOT_OFFERED}`);
 					const near = (await mainModel(at, ctx))?.provider;
 					const scout = pick(rows ?? [], SCOUTS, near);
 					return openAside(
@@ -145,7 +150,7 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 						name,
 						about,
 						{
-							directed: pick(rows ?? [], DIRECTED, near),
+							directed: choice ?? pick(rows ?? [], DIRECTED, near),
 							scout: scoutOf(kept.last) === undefined ? scout : undefined,
 							held: async () => {
 								for (const by = Date.now() + HOLD_MS; Date.now() < by; await pause(40)) {

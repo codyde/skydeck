@@ -22,6 +22,7 @@ import {
 	viewer,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
@@ -302,7 +303,7 @@ export type Preference = Static<typeof Preference>;
 const Remember = obj({ add: opt(str({ min: 1, max: 300 })), remove: opt(arr(int({ min: 1 }), { max: 50 })) });
 
 /** Version 7: what the person told it to remember. Theirs to add to and clear; agents only at their word. */
-export const ComputerKind = ComputerKindV6.evolve((e) =>
+const ComputerKindV7 = ComputerKindV6.evolve((e) =>
 	e
 		.addState("preferences", arr(Preference))
 		.addMethod("remember", Remember, obj({ count: int() }))
@@ -340,6 +341,50 @@ export const ComputerKind = ComputerKindV6.evolve((e) =>
 				"allowDriver",
 				"addPreference",
 				"dropPreferences",
+			],
+		}),
+);
+
+/** Version 8: whether agents may operate Pi's own window, and the model live sessions are had with. A person's to set. */
+export const ComputerKind = ComputerKindV7.evolve((e) =>
+	e
+		.addState("steer", bool())
+		.addState("model", union([ModelChoice, nul()]))
+		.addMethod("setSteer", obj({ steer: bool() }), nul())
+		.addMethod("setModel", obj({ model: union([ModelChoice, nul()]) }), nul())
+		.changeTick("read", {
+			gives: [
+				"paused",
+				"ask",
+				"apps",
+				"shot",
+				"activity",
+				"full",
+				"voice",
+				"voiceNote",
+				"place",
+				"setup",
+				"recaps",
+				"preferences",
+				"steer",
+				"model",
+			],
+		})
+		.changeTick("edit", {
+			gives: [
+				"control",
+				"setAsk",
+				"addApp",
+				"removeApp",
+				"setFull",
+				"setVoice",
+				"setUpSpace",
+				"installDriver",
+				"allowDriver",
+				"addPreference",
+				"dropPreferences",
+				"setSteer",
+				"setModel",
 			],
 		}),
 );

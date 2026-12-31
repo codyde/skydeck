@@ -28,7 +28,43 @@ const NEVER: readonly RegExp[] = [
 	/1password|agilebits|bitwarden|lastpass|dashlane|keepass|nordpass|protonpass|proton\.pass/i,
 ];
 
-export const neverAllowed = (bundle: string): boolean => bundle === "" || NEVER.some((each) => each.test(bundle));
+/** Pi's own app: off limits too, until a person lets the agent steer it. */
+export const PI = { bundle: "com.earendil.pi-roam", name: "Pi Roam" };
+export const isPi = (bundle: string): boolean => bundle === PI.bundle;
+
+export const neverAllowed = (bundle: string, steer = false): boolean =>
+	bundle === "" || (!(steer && isPi(bundle)) && NEVER.some((each) => each.test(bundle)));
+
+/** What gives a permission in Pi, by its whole name: an agent's question answered, or Skydeck's own settings. */
+const PERSONS =
+	/^(yes|allow|always allow|approve|grant|review…|make…|turn (on|off) (full control|steering pi|voice)|risky steps|every step|nothing)$/i;
+/** On the buttons only a person may press, as their help text (`computer-view.tsx`). */
+export const PERSONS_OWN = "Only you can change this";
+
+export const isPersons = (element: Element): boolean =>
+	!CONTAINERS.has(element.role) &&
+	element.role !== "AXStaticText" &&
+	element.names.some((name) => PERSONS.test(name.trim()) || name.includes(PERSONS_OWN));
+
+/**
+ * Why a step may not be taken in Pi, or undefined. While something there is only a person's to press, just what surely
+ * isn't that goes through: a click on another control with a name, and what changes nothing.
+ */
+export function persons(step: Step, elements: readonly Element[], partial: boolean): string | undefined {
+	if (["scroll", "wait", "until", "point"].includes(step.do)) return undefined;
+	const target = targetOf(step, elements);
+	// Words not looked up yet: checked again once they are.
+	if (target === undefined && step.find !== undefined && !PERSONS.test(step.find.trim())) return undefined;
+	const theirs = target === undefined ? step.find !== undefined : isPersons(target);
+	if (theirs) return "Only a person answers Pi's questions and changes what you may do: ask them to press it.";
+	if (!partial && !elements.some(isPersons)) return undefined;
+	if (step.do === "click" && target !== undefined && target.names.length > 0) return undefined;
+	if ((step.do === "type" || step.do === "set") && target !== undefined && FIELDS.has(target.role))
+		return /[\r\n]/.test(step.text ?? "")
+			? "Pi shows something only a person may press: type without a line break."
+			: undefined;
+	return "Pi shows something only a person may press: click a control by its name, or go to another page first.";
+}
 
 const MANAGERS =
 	"1password|bitwarden|lastpass|dashlane|keeper|nordpass|proton pass|enpass|roboform|google password manager|icloud passwords";

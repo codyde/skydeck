@@ -30,7 +30,7 @@ it("has the small model that looks ahead in a session just made", async (t) => {
 		await rm(folder, { recursive: true, force: true });
 	});
 	const person = await owner(server, context);
-	const { workspace, computer } = await server.host.root(async (ctx) => {
+	const { workspace, computer, provider } = await server.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const pi = await things.pi({}, ctx);
 		const by = { kind: "person", person: person.person } as const;
@@ -44,7 +44,11 @@ it("has the small model that looks ahead in a session just made", async (t) => {
 			ctx,
 		);
 		const args = { workspace: made.workspace, name: "Mac", input: {}, by };
-		return { workspace: made.workspace, computer: (await makeThing(things, ComputerKind, args, ctx)).thing };
+		return {
+			workspace: made.workspace,
+			provider,
+			computer: (await makeThing(things, ComputerKind, args, ctx)).thing,
+		};
 	}, context);
 	const as = <T>(work: Parameters<typeof server.host.root<T>>[0]) =>
 		server.host.root(work, context, { principal: person });
@@ -71,4 +75,26 @@ it("has the small model that looks ahead in a session just made", async (t) => {
 	assert.match(said, /the scout waits/, said);
 	mac.say({ type: "said", text: "open notes and show me the list" });
 	await waitFor(async () => (/done [\d.]+ s after they finished/.test(await events()) ? true : undefined));
+	mac.say({ type: "live", on: false });
+	// A model the person chose that isn't there: nothing they say goes to another one instead.
+	const choose = (model: string) =>
+		as(async (ctx) =>
+			(await openThing(workspace, computer, ctx)).setModel!(
+				{ model: { provider, model: model as never, thinking: "off" } },
+				ctx,
+			),
+		);
+	const times = async (what: RegExp) => ((await events()).match(what) ?? []).length;
+	await choose("gone");
+	await waitFor(async () => (/live session ended/.test(await events()) ? true : undefined));
+	const sent = await times(/ sent/g);
+	mac.say({ type: "live", on: true });
+	mac.say({ type: "said", text: "scroll down" });
+	await waitFor(async () => (/live conversation not opened: .*chosen model/.test(await events()) ? true : undefined));
+	await new Promise((resolve) => setTimeout(resolve, 1500));
+	assert.equal(await times(/ sent/g), sent, "nothing went out");
+	// Chosen again: the same live session goes on with it.
+	await choose("faux-1");
+	mac.say({ type: "said", text: "scroll down again" });
+	await waitFor(async () => ((await times(/ sent/g)) > sent ? true : undefined));
 });

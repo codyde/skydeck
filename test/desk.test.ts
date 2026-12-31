@@ -12,7 +12,7 @@ const SAVE: Step = { do: "click", on: 1 };
 const SEND: Step = { do: "click", on: 2 };
 
 let driver: FakeDriver;
-let settings: { paused: boolean; ask: Ask; apps: App[]; full: boolean };
+let settings: { paused: boolean; ask: Ask; apps: App[]; full: boolean; steer?: boolean };
 let desk: Desk;
 beforeEach(() => {
 	driver = fakeDriver();
@@ -283,4 +283,41 @@ it("opens an address in front where there is no window for it", async () => {
 	driver.windowless = true;
 	await desk.see({ app: "notes", open: "https://example.com/" });
 	assert.deepEqual(driver.opened[0], { bundle: "com.apple.Notes", url: "https://example.com/", fresh: false });
+});
+
+it("steers Pi only when a person let it, and never presses what is theirs there", async () => {
+	settings.full = true;
+	await assert.rejects(desk.see({ app: "Pi" }), /Steer Pi/);
+	settings = { ...settings, full: false, steer: true };
+	const { view } = await desk.see({ app: "Pi" });
+	settings.ask = "never";
+	// Nothing of theirs on this page: it writes and sends as in any app.
+	const { look } = await desk.run({
+		view,
+		steps: [
+			{ do: "type", on: 3, text: "hi" },
+			{ do: "key", key: "return" },
+		],
+	});
+	assert.equal(driver.sent.length, 2);
+	assert.ok(look !== null);
+	for (const label of ["Approve", "Allow", "Yes", "Turn on full control"]) {
+		driver.extra = [{ label }, { label: "Inbox" }];
+		const at = (await desk.see({ app: "Pi Roam" })).view;
+		await assert.rejects(desk.run({ view: at, steps: [{ do: "click", on: 5 }] }), /Only a person/, label);
+		await assert.rejects(desk.run({ view: at, steps: [{ do: "key", key: "return" }] }), /only a person/, label);
+		await assert.rejects(desk.run({ view: at, steps: [{ do: "key", key: "tab" }] }), /only a person/, label);
+		const { report } = await desk
+			.run({ view: at, steps: [{ do: "click", find: label }] })
+			.catch((error: Error) => ({ report: `FAILED ${error.message}` }));
+		assert.match(report, /FAILED.*Only a person/, label);
+	}
+	assert.equal(driver.sent.length, 2);
+	driver.extra = [{ label: "Add", help: "Only you can change this" }, { label: "Inbox" }];
+	const at = (await desk.see({ app: "Pi" })).view;
+	await assert.rejects(desk.run({ view: at, steps: [{ do: "click", on: 5 }] }), /Only a person/);
+	await desk.run({ view: at, steps: [{ do: "click", on: 6 }] });
+	assert.equal(driver.sent.length, 3, "goes elsewhere in Pi");
+	settings.steer = false;
+	await assert.rejects(desk.see({}), /Steer Pi|isn't allowed/);
 });

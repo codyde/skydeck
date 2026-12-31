@@ -72,7 +72,7 @@ import { log } from "./events.ts";
 import { APP, FOLDER, haveHelper, helperInstalled, TEST } from "./helper-app.ts";
 import { type HudMessage, hud } from "./hud.ts";
 import { Work } from "./live.ts";
-import { Lookout } from "./lookout-contract.ts";
+import { Lookout, NOT_OFFERED } from "./lookout-contract.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { forgets, replaces, saysOutright } from "./preferences.ts";
 import { firstLine, lastRecap } from "./recaps.ts";
@@ -139,6 +139,7 @@ const FRESH =
 	/^(?:please )?(?:(?:start|open|begin|make)(?: up)? )?(?:a )?(?:new|fresh) (?:live session|skydeck (?:thread|session))[.!]?$/i;
 /** How long after they said it a send to a chat still is what they asked for. */
 const SEND_MS = 90_000;
+const MODEL_GONE = "Your chosen model isn't available. Pick one in Computer settings.";
 const SENDS = /\b(?:send|share|pass|post|put|give|forward|drop|add|tell|message)\b/i;
 const CHATS_MAX = 500;
 const RECAPS_BEFORE = 20;
@@ -524,6 +525,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			/** Undefined once it couldn't be opened: what is said goes to the main chat then. */
 			opening: Promise<ConversationKey | undefined>;
 			conversation: ConversationKey | undefined;
+			/** Its chosen model isn't offered: nothing said goes to any other. */
+			refused?: boolean;
 		};
 		let aside: Aside | undefined;
 		/** Conversations whose summary is being written: no stop is meant for that. */
@@ -552,9 +555,17 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 						: await asServer(async (ctx) =>
 								(await ctx.get(Lookout, { session: mine.tied as SessionId })).recent(ctx),
 							).catch(() => "");
-				return asServer(async (ctx) =>
-					(await ctx.get(Lookout, { session })).openAside({ name, about: about.slice(0, 6_000) }, ctx),
-				);
+				const computer = voice.value?.computer;
+				return asServer(async (ctx) => {
+					const choice =
+						computer === undefined
+							? null
+							: await until((await ctx.get(Work, { computer })).model, () => true, ctx);
+					return (await ctx.get(Lookout, { session })).openAside(
+						{ name, about: about.slice(0, 6_000), ...(choice === null ? {} : { choice }) },
+						ctx,
+					);
+				});
 			};
 			mine.opening = open().then(
 				(conversation) => {
@@ -565,6 +576,10 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				},
 				(error: unknown) => {
 					log(`live conversation not opened: ${why(error)}`);
+					if (why(error).includes(NOT_OFFERED)) {
+						mine.refused = true;
+						tell({ type: "status", mood: "problem", text: MODEL_GONE, for: 12 });
+					}
 					return undefined;
 				},
 			);
@@ -916,6 +931,12 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			try {
 				const opened = await settle();
 				const conversation = await mine?.opening;
+				if (mine?.refused === true) {
+					// Asked for again at their next words: they may have chosen another meanwhile.
+					if (aside === mine) aside = undefined;
+					tell({ type: "status", mood: "problem", text: MODEL_GONE, for: 12 });
+					return;
+				}
 				if (mine?.conversation !== undefined) keepAside(mine);
 				// Stopped while it was on its way: not said any more.
 				if (stops !== before) return;
@@ -1287,6 +1308,11 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				for (const { text, how } of old.preferences.value)
 					await own.prefer({ text, how }, ctx).catch(() => undefined);
 				for (const { bundle } of old.apps.value) await own.addApp({ app: bundle }, ctx).catch(() => undefined);
+				await own.setModel({ model: old.model.value }, ctx);
+				if (old.steer.value) {
+					await own.setSteer({ steer: true }, ctx);
+					await old.setSteer({ steer: false }, ctx);
+				}
 				if (old.full.value) {
 					await own.setFull({ full: true }, ctx);
 					await old.setFull({ full: false }, ctx);

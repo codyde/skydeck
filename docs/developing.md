@@ -28,6 +28,7 @@ It needs Node 26.15.1 or later. To run your copy in Pi, add its folder under **P
 | `choices.ts`, `models-kept.ts` | Which models direct and look ahead, and the ones a session holds |
 | `scout.ts` | What is opened while you still speak |
 | `setup.ts`, `helper-app.ts`, `get-app.ts` | Getting the Mac ready, and the checked downloads |
+| `loose-steps.ts` | Steps in a smaller model's words, made into Skydeck's own |
 | `preferences.ts`, `preferences.tsx` | What a person asked it to remember |
 | `space.ts`, `home.tsx`, `space-icon.tsx` | The Skydeck space, its page and its icon |
 | `computer-view.tsx`, `live-card.tsx`, `go-live.tsx` | The rest of what people see in Pi |

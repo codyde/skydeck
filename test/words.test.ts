@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fontsIn } from "../fonts.ts";
+import { stepOf, stepsOf } from "../loose-steps.ts";
 import { inAWord } from "../pilot.ts";
 import { forgets, isSecret, isYes, preferencesPrompt, replaces, saysOutright } from "../preferences.ts";
 import { dayOf, firstLine, LAST_SESSION, lastRecap } from "../recaps.ts";
@@ -162,4 +163,15 @@ it("tells the agent the preferences by number, and never that they make a step s
 	assert.match(prompt, /1\. Use Apple Mail for email\n {2}2\. Short messages/);
 	assert.match(prompt, /never makes a risky step safe/);
 	assert.doesNotMatch(preferencesPrompt([], "remember"), /in their words/);
+});
+
+it("takes steps in a smaller model's words, and says which there are", () => {
+	assert.deepEqual(stepOf({ do: "double_click", on: 4 }), { do: "click", on: 4, count: 2 });
+	assert.deepEqual(stepOf({ do: "Right-Click", find: "Notes" }), { do: "click", find: "Notes", button: "right" });
+	assert.deepEqual(stepOf({ do: "press", key: "return" }), { do: "key", key: "return" });
+	assert.deepEqual(stepOf({ do: "press", find: "Send" }), { do: "click", find: "Send" });
+	assert.deepEqual(stepOf({ do: "scroll_down", amount: 99 }), { do: "scroll", direction: "down", amount: 50 });
+	assert.deepEqual(stepOf({ do: "click", on: 2, count: 1 }), { do: "click", on: 2, count: 1 });
+	assert.throws(() => stepOf({ do: "constructor" }), /one of click, type/);
+	assert.throws(() => stepsOf([]), /1 to 20/);
 });
