@@ -14,12 +14,14 @@ You need a Mac with macOS 14 or later, Pi Roam 1.12 or later, and a model connec
 2. Click **Add plugin** and enter:
 
    ```text
-   git:github.com/codyde/skydeck
+   git:github.com/codyde/skydeck@release
    ```
 
 3. Click **Look up**, then **Install**.
 
-It is on npm too, as `npm:@codyde/pi-roam-skydeck`. That works where Pi runs on a Node that comes with npm. The Pi Roam 1.12 Mac app's doesn't, so use the `git:` address there.
+That works in the Pi Roam Mac app as it is. If macOS offers to install its command line developer tools, accept, then try again: Pi downloads the plugin with git.
+
+It is on npm too, as `npm:@codyde/pi-roam-skydeck`, for a Pi that runs on a Node with npm. The Mac app has none.
 
 ### 2. Get your Mac ready
 
