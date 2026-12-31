@@ -1018,6 +1018,10 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			lastSaid = { words, at: Date.now() };
 			recently = [...recently, lastSaid].slice(-3);
 			direction = { at: Date.now(), stepped: false };
+			if (directed)
+				void asServer(async (ctx) => (await ctx.get(Work, { computer: now.computer })).hurry(ctx)).catch(
+					() => undefined,
+				);
 			if (directed) {
 				aside ??= openAside(sessionFor(now));
 				aside.directions += 1;

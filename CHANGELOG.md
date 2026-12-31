@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.24.0]
+
+- **No more long waits for something that isn't coming.** Waiting for words on a screen ends once the window has stood still for 6 seconds, where it went on for 20.
+- **What you say cuts a wait short**, so the agent hears it at once.
+- The first step after you speak no longer waits for macOS to bring the app forward: about a second a request.
+- Typing in apps that only take it in front, like the Simulator, keeps the app there instead of going back and forth each time.
+- A sentence that is clearly over is taken sooner.
+
 ## [0.23.0]
 
 - **Default model** is the first entry of the model list, with the model it stands for now.

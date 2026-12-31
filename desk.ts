@@ -104,6 +104,8 @@ const FIND_MS = 4_000;
 const FIND_STILL_MS = 1_500;
 /** A wait up to this long is for a window to settle: over as soon as it has. */
 const WAIT_SHORT_MS = 1_200;
+/** How long a window may stand still before what was waited for in it is given up on. */
+const STILL_MS = 6_000;
 /** How long a window without a change counts as quiet. */
 const QUIET_MS = 1_200;
 /** How long an app gets to open its first window: started cold it takes a few seconds. */
@@ -130,6 +132,8 @@ export class Desk {
 	#lines = 0;
 	#stops = 0;
 	#lastImage = "";
+	/** When the person last said something new: what is only being waited for ends then. */
+	#hurriedAt = 0;
 	/** Whether the window was last read with its picture. */
 	#pictured = false;
 	/** The window brought forward last, in which run. */
@@ -156,11 +160,11 @@ export class Desk {
 				this.#note(`Opened ${args.open} in ${app.name}`, true);
 				await pause(400);
 				const loaded = await this.#settled(await this.#read(app, false), QUIET_MS, 5_000);
-				await this.#raise(loaded.seen.window);
+				await this.#raise(loaded.seen.window, loaded.seen.app);
 				return this.#whole(loaded, null);
 			}
 			const read = await this.#read(app, true);
-			await this.#raise(read.seen.window);
+			await this.#raise(read.seen.window, read.seen.app);
 			return this.#whole(read, null);
 		});
 	}
@@ -189,7 +193,7 @@ export class Desk {
 			// Only a moment for one without a window: the agent's own work waits behind this.
 			await this.#window(app, AHEAD_OPEN_MS);
 			const { seen, raw } = await this.#read(app, false);
-			await this.#raise(seen.window);
+			await this.#raise(seen.window, seen.app);
 			this.#note(`Opened ${seen.app.name} while you spoke`, true);
 			return this.#ahead(seen, text(raw.tree_markdown));
 		});
@@ -292,6 +296,11 @@ export class Desk {
 		return this.#approved.delete(key);
 	}
 
+	/** They said something new: a wait under way ends, so the agent hears it at once. */
+	hurry(): void {
+		this.#hurriedAt = Date.now();
+	}
+
 	/** Stops the steps under way, and what waits its turn, without closing the computer. */
 	stop(): void {
 		this.#stops += 1;
@@ -324,7 +333,7 @@ export class Desk {
 			// Checked before the first step, so a bad batch does nothing.
 			for (const step of args.steps) checkStep(step, base);
 
-			await this.#raise(base.window);
+			await this.#raise(base.window, base.app);
 			/** The steps as they were aimed, for what a Return after them does. */
 			const aimed = args.steps.map((step) => this.#aimed(step, base) ?? step);
 			const report: string[] = [];
@@ -344,7 +353,9 @@ export class Desk {
 						const { seen, met } = await this.#until(asked, now, base, stopped);
 						now = seen;
 						dirty = false;
-						line(`${words}: ${met ? "done" : "still waiting when the time was up"}`);
+						line(
+							`${words}: ${met ? "done" : this.#hurriedAt > began ? "left, as the user said something new" : Date.now() - began >= (asked.ms ?? 20_000) ? "still waiting when the time was up" : "it didn't, and the window stands still: look at what is there instead"}`,
+						);
 						trace(met ? undefined : "never showed");
 						if (!met) break;
 						continue;
@@ -377,7 +388,7 @@ export class Desk {
 					}
 					this.#hud.tell({ type: "status", mood: "acting", text: capital(words) });
 					// A step may have opened another window: the person sees that one too.
-					await this.#raise(now.window);
+					await this.#raise(now.window, now.app);
 					this.#ring(step, now);
 					if (step.do === "wait" && (step.ms ?? 500) <= WAIT_SHORT_MS && args.steps.length > 1) {
 						const settled = await this.#settled(await this.#again(now, base), 250, step.ms ?? 500);
@@ -385,6 +396,14 @@ export class Desk {
 						dirty = false;
 						line(`${words}: done`);
 						trace();
+						continue;
+					}
+					if (step.do === "wait") {
+						for (const until = began + Math.min(step.ms ?? 500, 5_000); Date.now() < until; await pause(60))
+							if (this.#hurriedAt > began || stopped()) break;
+						line(`${words}: done`);
+						trace();
+						if (this.#hurriedAt > began) break;
 						continue;
 					}
 					let said = await this.#inFront(step, now);
@@ -398,7 +417,7 @@ export class Desk {
 						this.#typed = { window: 0, text: "" };
 					}
 					mark = markOf(step, now) ?? mark;
-					dirty = step.do !== "point" && step.do !== "wait";
+					dirty = step.do !== "point";
 					if (dirty && isShy(step, all)) {
 						// Only a plain click on a label or a row: a second one there does no harm.
 						const after = await this.#settled(await this.#again(now, now), 0, 500);
@@ -718,6 +737,8 @@ export class Desk {
 	async #until(step: Step, now: Seen, base: Seen, stopped: () => boolean) {
 		const started = Date.now();
 		const most = step.ms ?? 20_000;
+		// What a still window doesn't say yet it seldom says later: better looked at than waited for.
+		const still = step.ms !== undefined && step.ms > 20_000 ? step.ms : STILL_MS;
 		let last = await this.#again(now, base);
 		let since = Date.now();
 		for (;;) {
@@ -726,7 +747,8 @@ export class Desk {
 				step.find === undefined
 					? Date.now() - since >= QUIET_MS
 					: says(step.find, last.seen.elements, last.seen.loose) !== (step.gone === true);
-			if (met || Date.now() - started >= most) return { seen: last.seen, met };
+			const over = Date.now() - started >= most || Date.now() - since >= still || this.#hurriedAt > started;
+			if (met || over) return { seen: last.seen, met };
 			await pause(Date.now() - started < 3_000 ? POLL_MS * 2 : 300);
 			const next = await this.#again(last.seen, base);
 			if (!alike(last, next)) since = Date.now();
@@ -787,12 +809,26 @@ export class Desk {
 	 * Brings a window forward, so the person sees what is done there: once a run and window, so one they put another
 	 * window over stays where they put it. The steps don't need it: a window that won't come is worked in all the same.
 	 */
-	async #raise(window: Window): Promise<void> {
+	async #raise(window: Window, app: App): Promise<void> {
 		this.#hud.used();
 		if (this.#raised.id === window.id && this.#raised.turn === this.#hud.turn) return;
 		this.#raised = { id: window.id, turn: this.#hud.turn };
 		this.#hud.tell({ type: "window", id: window.id });
-		await this.#call("bring_to_front", { pid: window.pid, window_id: window.id }).catch(() => undefined);
+		// macOS may take a second to go to another desktop: the app comes along while the steps begin. Its exact window
+		// only where it has several.
+		const { driver } = this.#parts;
+		if (driver.windows === undefined && !isPi(app.bundle)) {
+			const [front, windows] = await Promise.all([
+				driver.front().catch(() => ""),
+				this.#call("list_windows", { pid: window.pid }).catch(() => undefined),
+			]);
+			const titled = rows(windows?.structured.windows).filter((each) => each.layer === 0 && text(each.title) !== "");
+			if (front !== app.bundle && titled.length === 1) {
+				void driver.open(app.bundle).catch(() => undefined);
+				return;
+			}
+		}
+		await this.#stay(window);
 	}
 
 	/** Draws around what a step acts on, while the Mac shows it. */
@@ -806,24 +842,27 @@ export class Desk {
 		this.#hud.tell({ type: "ring", ...box, ...(pointed ? { label: step.text ?? "" } : {}), for: pointed ? 6 : 0.6 });
 	}
 
+	/** Has the window in front, and leaves it there. */
+	async #stay(window: Window): Promise<void> {
+		await this.#call("bring_to_front", { pid: window.pid, window_id: window.id }).catch(() => undefined);
+	}
+
 	/** Takes a step, once more in front where the app takes nothing behind the others: nothing was done before that. */
 	async #inFront(step: Step, seen: Seen): Promise<string> {
+		// The driver goes there and back for each such step: with the app in front to stay, it needn't.
+		if (step.front === true) await this.#stay(seen.window);
 		try {
 			return await this.#take(step, seen);
 		} catch (error) {
 			const again = step.front !== true && ["click", "type", "key", "scroll", "drag"].includes(step.do);
 			if (!again || !/background_unavailable/.test(why(error))) throw error;
-			await this.#call("bring_to_front", { pid: seen.window.pid, window_id: seen.window.id }).catch(() => undefined);
+			await this.#stay(seen.window);
 			return `${await this.#take({ ...step, front: true }, seen)}, in front`;
 		}
 	}
 
 	/** Takes one step; answers what the driver says of its effect. */
 	async #take(step: Step, seen: Seen): Promise<string> {
-		if (step.do === "wait") {
-			await pause(Math.min(step.ms ?? 500, 5_000));
-			return "done";
-		}
 		if (step.do === "point") return this.#hud.on ? "shown on the screen" : "not shown: nothing draws on that screen";
 		const { pid, id: window_id } = seen.window;
 		const target = step.on === undefined ? undefined : seen.elements.get(step.on);
@@ -858,8 +897,9 @@ export class Desk {
 					});
 				case "drag":
 					return this.#call("drag", { ...base, from_x: step.x, from_y: step.y, to_x: step.toX, to_y: step.toY });
+				case "wait":
 				case "until":
-					throw new Error("`until` is no action");
+					throw new Error("waiting is no action");
 			}
 		})();
 		const effect = text(structured.effect);
