@@ -97,4 +97,13 @@ it("has the small model that looks ahead in a session just made", async (t) => {
 	await choose("faux-1");
 	mac.say({ type: "said", text: "scroll down again" });
 	await waitFor(async () => ((await times(/ sent/g)) > sent ? true : undefined));
+	assert.match(await events(), /live model: faux-1, off\n/);
+	await waitFor(async () => (/live model ready after/.test(await events()) ? true : undefined)).catch(async () =>
+		assert.fail(
+			(await events())
+				.split("\n")
+				.filter((each) => /model/.test(each))
+				.join("\n"),
+		),
+	);
 });

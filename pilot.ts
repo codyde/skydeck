@@ -46,7 +46,7 @@ import {
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import {
 	makeWorkspace,
 	ServerRuntime,
@@ -68,7 +68,7 @@ import {
 	Spoken,
 	VoicePage,
 } from "./contract.ts";
-import { log } from "./events.ts";
+import { codeOf, log } from "./events.ts";
 import { APP, FOLDER, haveHelper, helperInstalled, TEST } from "./helper-app.ts";
 import { type HudMessage, hud } from "./hud.ts";
 import { Work } from "./live.ts";
@@ -182,6 +182,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				mine: self.derive([pilot.voice, pilot.connected], ([value, connected]) => mine(value) && connected),
 				live: self.derive([pilot.voice, pilot.live], ([value, live]) => mine(value) && live),
 				tied: self.derive([pilot.voice, pilot.tied], ([value, tied]) => (mine(value) ? tied : "")),
+				space: self.derive([pilot.voice], ([value]) => (mine(value) ? (value?.space ?? "") : "")),
 				show: self.derive([pilot.voice, pilot.show], ([value, show]) => (mine(value) ? show : NOTHING)),
 				goLive: ({ session }, ctx) => {
 					if (person === undefined) throw forbidden("skydeck: people only");
@@ -532,6 +533,15 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 		/** Conversations whose summary is being written: no stop is meant for that. */
 		const summing = new Set<ConversationKey>();
 
+		/** A model a person chose may be one that loads at its first word: begun before they have said theirs. */
+		const warmUp = (session: SessionId, choice: ModelChoice) => {
+			const began = Date.now();
+			asServer(async (ctx) => (await ctx.get(Lookout, { session })).ready({ choice }, ctx)).then(
+				() => log(`live model ready after ${since(began)}`),
+				(error: unknown) => log(`live model not warmed: ${codeOf(error)}`),
+			);
+		};
+
 		const openAside = (where: Promise<SessionId>): Aside => {
 			const now = new Date();
 			const two = (each: number) => String(each).padStart(2, "0");
@@ -561,10 +571,16 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 						computer === undefined
 							? null
 							: await until((await ctx.get(Work, { computer })).model, () => true, ctx);
-					return (await ctx.get(Lookout, { session })).openAside(
+					const lookout = await ctx.get(Lookout, { session });
+					const { conversation, model } = await lookout.openAside(
 						{ name, about: about.slice(0, 6_000), ...(choice === null ? {} : { choice }) },
 						ctx,
 					);
+					log(
+						`live model: ${model === null ? "the session's own" : `${model.model}, ${model.thinking}`}${choice === null ? " (automatic)" : ""}`,
+					);
+					if (choice !== null) warmUp(session, choice);
+					return conversation;
 				});
 			};
 			mine.opening = open().then(

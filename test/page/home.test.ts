@@ -88,7 +88,7 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	await reads("and say what you want done");
 	await page.browser.wait(`document.querySelector("[data-skydeck-home]").textContent.includes("Nothing here yet")`);
 	await shot("home-empty");
-	// Its own icon in the sidebar; another project keeps Pi's folder, closed and open.
+	// A group of its own in the sidebar, in place of the folder; another project keeps Pi's folder, closed and open.
 	const other = await host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const input = { folder: tmpdir() as never };
@@ -96,7 +96,10 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 		await makeWorkspace(things, SessionWorkspace, { workspace, name: "Fix checkout", input: {}, by }, ctx);
 		return workspace;
 	}, context);
-	await page.browser.wait(`document.querySelector('[data-coding-fold="${space}"] [data-skydeck-icon]') !== null`);
+	await page.browser.wait(`document.querySelector('[data-skydeck-rail] [data-skydeck-icon]') !== null`);
+	await page.browser.wait(
+		`(() => { const at = document.querySelector('[data-coding-item="${space}"]'); return at !== null && getComputedStyle(at).display === "none"; })()`,
+	);
 	const fold = `[data-coding-fold="${other}"]`;
 	// One of the two shows, and it is the one of the row's fold.
 	const folder = (open: boolean) =>
@@ -134,6 +137,10 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	await page.browser.wait(
 		`document.querySelector("[data-skydeck-home-session]").textContent.includes("Web failed on a missing DATABASE_URL")`,
 	);
+	if ((await page.browser.evaluate(`document.querySelector("[data-skydeck-rail]").dataset.skydeckRail`)) === "folded")
+		await page.browser.click("[data-skydeck-rail] button");
+	await page.browser.wait(`document.querySelectorAll("[data-skydeck-rail-session]").length === 3`);
+	await page.browser.wait(`document.querySelector("[data-skydeck-rail-logs]").textContent.includes("Session logs")`);
 	await new Promise((resolve) => setTimeout(resolve, 600));
 	await shot("home");
 	await page.browser.wait('document.querySelector("[data-skydeck-home-live]") !== null');
@@ -148,6 +155,7 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	say({ type: "live", on: true });
 	await reads("Listening");
 	await page.browser.wait(`document.querySelector('[data-skydeck-icon="live"]') !== null`);
+	await page.browser.wait(`document.querySelector('[data-skydeck-rail-live="on"]')?.disabled === true`);
 	await shot("home-live");
 	say({ type: "live", on: false });
 	await reads("and say what you want done");

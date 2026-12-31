@@ -412,14 +412,14 @@ export const SpaceSessions = skydeckPlugin.selection("space-sessions", {
 
 /**
  * Voice as the pages of the person who has it see it: whether they may go live from a chat, the chat the live session
- * is for (`""`: none), and a session to bring up (`count` rises with each).
+ * is for (`""`: none), the space its sessions go to (`""`: none of its own), and a session to bring up (`count` rises with each).
  */
 export const VoicePage = skydeckPlugin.remote("voice-page", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { mine: bool(), live: bool(), tied: str(), show: obj({ session: str(), count: int() }) },
+	state: { mine: bool(), live: bool(), tied: str(), space: str(), show: obj({ session: str(), count: int() }) },
 	methods: {
 		/** Without a session: where the voice's live sessions go by themselves. */
 		goLive: method(obj({ session: opt(SessionId) })),

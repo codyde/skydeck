@@ -1,6 +1,6 @@
 // The scout's contract: served on a session's worker, where its models are (`lookout.ts`), and asked by the server
 // (`pilot.ts`), which is why it stands apart from the worker's code.
-import { arr, int, method, obj, oneOf, opt, Session, SessionId, str } from "@earendil-works/pi-roam/v1";
+import { arr, int, method, nul, obj, oneOf, opt, Session, SessionId, str, union } from "@earendil-works/pi-roam/v1";
 import { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { skydeckPlugin } from "./plugin.ts";
 
@@ -16,7 +16,7 @@ const SUMMED = {
 export const NOT_OFFERED = "the chosen model isn't offered here";
 
 export const Lookout = skydeckPlugin.remote("lookout", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -32,8 +32,10 @@ export const Lookout = skydeckPlugin.remote("lookout", {
 		/** Opens a live session's own conversation, named `name`, with the model the person chose; refused when it isn't offered. */
 		openAside: method(
 			obj({ name: str({ max: 100 }), about: str({ max: 6_000 }), choice: opt(ModelChoice) }),
-			ConversationKey,
+			obj({ conversation: ConversationKey, model: union([ModelChoice, nul()]) }),
 		),
+		/** Has a model that runs on a machine of its own load before it is needed: one word asked of it. */
+		ready: method(obj({ choice: ModelChoice })),
 		/** What the main chat was about lately, for a live session held elsewhere. */
 		recent: method(undefined, str()),
 		/** Puts a live session's summary in the main chat, waking nobody. */

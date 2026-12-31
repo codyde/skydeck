@@ -29,6 +29,8 @@ const HOLD_MS = 2_000;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const THINK_MS = 2_500;
 const TITLE_MS = 15_000;
+/** A model on a machine of its own may take long to load. */
+const READY_MS = 60_000;
 const KEEP_MS = 6_000;
 
 type ModelsNow = Parameters<Parameters<typeof defineTask>[0]["phases"][string]>[1]["models"];
@@ -143,14 +145,16 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 							provider === choice?.provider && models.some(({ model }) => model === choice.model),
 					);
 					if (choice !== undefined && !offered) throw invalid("args", `skydeck: ${NOT_OFFERED}`);
-					const near = (await mainModel(at, ctx))?.provider;
+					const main = await mainModel(at, ctx);
+					const near = main?.provider;
+					const directed = choice ?? pick(rows ?? [], DIRECTED, near);
 					const scout = pick(rows ?? [], SCOUTS, near);
-					return openAside(
+					const conversation = await openAside(
 						at,
 						name,
 						about,
 						{
-							directed: choice ?? pick(rows ?? [], DIRECTED, near),
+							directed,
 							scout: scoutOf(kept.last) === undefined ? scout : undefined,
 							held: async () => {
 								for (const by = Date.now() + HOLD_MS; Date.now() < by; await pause(40)) {
@@ -161,6 +165,17 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 						},
 						ctx,
 					);
+					return { conversation, model: directed ?? main ?? null };
+				},
+				ready: async ({ choice }, ctx) => {
+					// Its conversation was just set to it, so the session holds it by now or in a moment.
+					const its = ({ id, provider }: AnyOf) =>
+						id === choice.model && (provider as string) === (choice.provider as string);
+					const now = await kept.with((each) => each.getModels().some(its));
+					const model = now?.getModels().find(its);
+					if (model === undefined) throw new Error("the model isn't held");
+					await answerOf(now, model, "Answer with one word.", "Ready?", READY_MS, ctx, 16);
+					return null;
 				},
 				recent: async (ctx) => recent(beginning(), ctx),
 				tell: async (summed, ctx) => {

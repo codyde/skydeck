@@ -30,6 +30,7 @@ It needs Node 26.15.1 or later. To run your copy in Pi, add its folder under **P
 | `setup.ts`, `helper-app.ts`, `get-app.ts` | Getting the Mac ready, and the checked downloads |
 | `loose-steps.ts` | Steps in a smaller model's words, made into Skydeck's own |
 | `preferences.ts`, `preferences.tsx` | What a person asked it to remember |
+| `rail.tsx` | Skydeck's group in Pi's sidebar |
 | `space.ts`, `home.tsx`, `space-icon.tsx` | The Skydeck space, its page and its icon |
 | `computer-view.tsx`, `live-card.tsx`, `go-live.tsx` | The rest of what people see in Pi |
 | `frost.module.css`, `helper/Frost.swift` | The look, in Pi and on the Mac |

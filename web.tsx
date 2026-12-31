@@ -10,7 +10,7 @@ import {
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/pi-roam/v1/web";
-import { CodingRailRows } from "@earendil-works/pi-roam/v1/web/coding";
+import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { composerPart, entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { COMPUTER_READ, ComputerScreen, SpokenBody } from "./computer-view.tsx";
 import {
@@ -29,6 +29,7 @@ import { SkydeckHome } from "./home.tsx";
 import { LiveBriefingLine, LiveSummaryCard } from "./live-card.tsx";
 import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
+import { SKYDECK_SECTION } from "./rail.tsx";
 import { ProjectIcon, SpaceIcon } from "./space-icon.tsx";
 
 export default defineFacet((_host, self) => {
@@ -52,6 +53,7 @@ export default defineFacet((_host, self) => {
 		kinds: [Project, Space],
 	});
 	workspacePage(self, Space, { title: messages.message("home"), icon: SpaceIcon, views: [{ id: HomeView }] });
+	self.contribute(CodingRailSections, [SKYDECK_SECTION]);
 	self.contribute(CodingRailRows, [{ kind: Project.name, icon: ProjectIcon }]);
 	// "New Skydeck" in the sidebar's ⋯, and a Computer first in a chat's New…: the way in for someone who just installed this.
 	self.contribute(Recommended, [

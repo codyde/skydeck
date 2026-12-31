@@ -18,6 +18,7 @@ const switches = (accessibility: boolean, screen_recording: boolean) =>
 	writeFileSync(SWITCHES, JSON.stringify({ accessibility, screen_recording }));
 switches(false, false);
 process.env.SKYDECK_TEST_SWITCHES = SWITCHES;
+process.env.SKYDECK_TEST_FOLDER = mkdtempSync(join(tmpdir(), "skydeck-view-"));
 process.env.SKYDECK_TEST_DRIVER = fileURLToPath(new URL("../fake-cua.mjs", import.meta.url));
 
 const button = (name: string) =>

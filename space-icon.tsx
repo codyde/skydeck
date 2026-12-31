@@ -4,7 +4,7 @@
 // draws it.
 import { FolderIcon, FolderOpenIcon, useHeld, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailRow } from "@earendil-works/pi-roam/v1/web/coding";
-import type { ComponentProps } from "react";
+import { type ComponentProps, createContext, useContext } from "react";
 import { HomeView, VoicePage } from "./contract.ts";
 import styles from "./space-icon.module.css";
 
@@ -14,10 +14,17 @@ const INFO = ["info"] as const;
 const LIVE = ["live"] as const;
 const NOWHERE = {};
 
+/** Whether this is the folder within Skydeck's own group (`rail.tsx`), which has the icon already. */
+export const InGroup = createContext(false);
+
 export function ProjectIcon({ row }: { readonly row: Row }) {
 	const hold = useWorkspace(row.workspace, INFO);
 	const opens = hold.kind === "ready" ? hold.held.data.info.opensWith : null;
 	if (opens?.kind === "view" && opens.view === HomeView) return <SpaceIcon />;
+	return <PlainFolder />;
+}
+
+function PlainFolder() {
 	return (
 		<>
 			<span className={styles.folded} data-skydeck-folder="folded">
@@ -31,6 +38,10 @@ export function ProjectIcon({ row }: { readonly row: Row }) {
 }
 
 export function SpaceIcon() {
+	return useContext(InGroup) ? <PlainFolder /> : <Glyph />;
+}
+
+function Glyph() {
 	const voice = useHeld(VoicePage, NOWHERE, LIVE);
 	const live = voice.kind === "ready" && voice.held.data.live;
 	return (

@@ -41,6 +41,10 @@ The Skydeck space opens on its own page: how to start talking, what each session
 
 A Computer that belongs to one chat keeps its live sessions in that chat. **Set up the Skydeck space** in the Computer gives them threads of their own, and moves the voice, the allowed apps and full control there.
 
+### In the sidebar
+
+**Skydeck** has its own group in Pi's sidebar. **Go live** starts a live session. Open the group for **Session logs**: the newest sessions, and the Skydeck page when you click its name. The **⋯** beside it renames the folder; the new name shows here.
+
 ### With a chat
 
 - **Go live here**, beside Send, starts a live session that knows what the chat is about. The recap comes back to that chat.

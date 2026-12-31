@@ -21,6 +21,10 @@ export const messages = skydeckPlugin.messages({
 		// {keys}: the shortcut, drawn as keys.
 		homeReady: "Tap {keys} and say what you want done.",
 		homeReadyNote: "Keep talking as it works, and tap again to finish. Hold the keys to say just one thing.",
+		railLogs: "Session logs",
+		railGoLiveNote: "Start a live session: talk, and Skydeck does it",
+		railLiveNote: "Live now. Tap ⌃⌥Space to end",
+		railGoLive: "Go live",
 		homeGoLive: "Start talking",
 		homeType: "Type instead",
 		homeLive: "Listening. Say what's next.",

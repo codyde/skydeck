@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0]
+
+- **Skydeck has its own group in the sidebar**: **Go live**, and under its fold **Session logs** with the newest sessions. It takes the place of the Skydeck folder's usual row; rename the folder and the new name shows there.
+- It does the work itself: asked for a repo's merged pull requests, it opens GitHub. Before, it could hand the request to another AI app that happened to be open.
+- A model you chose is woken up as you go live, so the first direction doesn't wait for it to load.
+- The log names the model of each live session.
+
 ## [0.19.0]
 
 - **Steer Pi**: a switch in **Computer settings** that lets the agent use Pi's own window: open chats, change pages and write to other agents. Off until you turn it on. Approving requests and changing Skydeck's permissions stay yours.
