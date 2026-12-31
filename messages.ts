@@ -154,10 +154,13 @@ export const messages = skydeckPlugin.messages({
 		steerTurnOn: "Turn on steering Pi",
 		steerTurnOff: "Turn off steering Pi",
 		model: "Model for live sessions",
-		modelAuto: "Automatic: Skydeck uses the fastest model it was tested with that you have connected.",
+		modelAuto: "The default is the fastest model Skydeck was tested with that you have connected.",
 		modelOwn:
 			"Live sessions use this model from the next one on. Pick one that can see pictures. A small, fast model still looks ahead while you speak.",
-		modelLetPick: "Go back to automatic",
+		modelDefault: (name: string) => (name === "" ? "Default model" : `Default model (${name})`),
+		modelGone: (id: string) => `${id} (not available)`,
+		modelThinking: "Thinking",
+		modelLevel: (level: string) => `Thinking: ${level}`,
 		space: "Its own space",
 		spaceOffer:
 			"Give live sessions a place of their own: a Skydeck space at the top of your Pi, where each one gets a thread named after what you did. This moves the voice, the allowed apps and full control there. In this chat the agent goes back to asking.",

@@ -10,12 +10,13 @@ import {
 	useMessages,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { type CSSProperties, useState } from "react";
 import type { Ask, ComputerKind, SetupState, Switch } from "./contract.ts";
 import frost from "./frost.module.css";
 import { Button } from "./frost-button.tsx";
 import { messages } from "./messages.ts";
+import { ModelMenu } from "./model-menu.tsx";
 import { useOwnFonts } from "./own-fonts.ts";
 import { Preferences } from "./preferences.tsx";
 import { RemoteAdd, RemoteNeeds } from "./remote-view.tsx";
@@ -191,22 +192,11 @@ export function ComputerScreen({ held, workspace }: ThingViewProps<typeof Comput
 							<strong>{t("model")}</strong>
 							<Text>{t(model === null ? "modelAuto" : "modelOwn")}</Text>
 							<div data-skydeck-model style={ROW}>
-								<ModelPicker
-									models={models.kind === "ready" ? models.rows : undefined}
+								<ModelMenu
+									onChange={edit && ((next) => void editing.run((ctx) => edit.setModel({ model: next }, ctx)))}
+									rows={models.kind === "ready" ? models.rows : undefined}
 									value={model}
-									{...(edit === undefined
-										? {}
-										: { onChange: (next) => void editing.run((ctx) => edit.setModel({ model: next }, ctx)) })}
 								/>
-								{edit !== undefined && model !== null && (
-									<Button
-										data-skydeck-model-auto
-										hierarchy="tertiary"
-										onClick={() => editing.run((ctx) => edit.setModel({ model: null }, ctx))}
-									>
-										{t("modelLetPick")}
-									</Button>
-								)}
 							</div>
 							<ErrorLine
 								text={

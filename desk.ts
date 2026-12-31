@@ -101,6 +101,9 @@ const SETTLE_MAX_MS = 1_000;
 const POLL_MS = 60;
 /** How long a step waits for the words it names to appear. */
 const FIND_MS = 4_000;
+const FIND_STILL_MS = 1_500;
+/** A wait up to this long is for a window to settle: over as soon as it has. */
+const WAIT_SHORT_MS = 1_200;
 /** How long a window without a change counts as quiet. */
 const QUIET_MS = 1_200;
 /** How long an app gets to open its first window: started cold it takes a few seconds. */
@@ -376,7 +379,15 @@ export class Desk {
 					// A step may have opened another window: the person sees that one too.
 					await this.#raise(now.window);
 					this.#ring(step, now);
-					let said = await this.#take(step, now);
+					if (step.do === "wait" && (step.ms ?? 500) <= WAIT_SHORT_MS && args.steps.length > 1) {
+						const settled = await this.#settled(await this.#again(now, base), 250, step.ms ?? 500);
+						now = settled.seen;
+						dirty = false;
+						line(`${words}: done`);
+						trace();
+						continue;
+					}
+					let said = await this.#inFront(step, now);
 					if (step.do === "type" || step.do === "set") {
 						const before = this.#typed.window === now.window.id && step.do === "type" ? this.#typed.text : "";
 						this.#typed = {
@@ -690,7 +701,8 @@ export class Desk {
 
 	/** The element that says `words`, waited for a little: the app may still be opening it. */
 	async #find(words: string, now: Seen, base: Seen, dirty: boolean, stopped: () => boolean) {
-		const until = Date.now() + FIND_MS;
+		// Something was just done, which may still bring it up; else it is there soon, or not at all.
+		const until = Date.now() + (dirty ? FIND_MS : FIND_STILL_MS);
 		let seen = dirty ? (await this.#again(now, base)).seen : now;
 		for (;;) {
 			const found = finding(words, seen.elements, seen.frame);
@@ -792,6 +804,18 @@ export class Desk {
 		const pointed = step.do === "point";
 		if (pointed) this.#hud.used(true);
 		this.#hud.tell({ type: "ring", ...box, ...(pointed ? { label: step.text ?? "" } : {}), for: pointed ? 6 : 0.6 });
+	}
+
+	/** Takes a step, once more in front where the app takes nothing behind the others: nothing was done before that. */
+	async #inFront(step: Step, seen: Seen): Promise<string> {
+		try {
+			return await this.#take(step, seen);
+		} catch (error) {
+			const again = step.front !== true && ["click", "type", "key", "scroll", "drag"].includes(step.do);
+			if (!again || !/background_unavailable/.test(why(error))) throw error;
+			await this.#call("bring_to_front", { pid: seen.window.pid, window_id: seen.window.id }).catch(() => undefined);
+			return `${await this.#take({ ...step, front: true }, seen)}, in front`;
+		}
 	}
 
 	/** Takes one step; answers what the driver says of its effect. */

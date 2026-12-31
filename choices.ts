@@ -6,7 +6,8 @@ type Wanted = readonly { readonly id: RegExp; readonly thinking: ModelChoice["th
 
 /** A test names models of its own provider. */
 const own = (name: string): Wanted | undefined => {
-	const id = process.env[name];
+	// On a page there is no process.
+	const id = globalThis.process?.env?.[name];
 	return id === undefined ? undefined : [{ id: new RegExp(`^${id}$`), thinking: "off" }];
 };
 

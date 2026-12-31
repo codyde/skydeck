@@ -68,7 +68,7 @@ These are in **Computer settings**, at the bottom of the Skydeck page:
 
 ## Choose the model
 
-**Model for live sessions**, in **Computer settings**, sets the model that does the work. Left alone, Skydeck uses the fastest one it was tested with that you have connected.
+**Model for live sessions**, in **Computer settings**, sets the model that does the work. **Default model**, first in the list, is the fastest one it was tested with that you have connected.
 
 - Pick one that can see pictures. One that can't works from the names of the controls alone, and misses more.
 - **A model on your own computer** works too. Skydeck times how fast it reads, once, and keeps screens light for a slow one: it sees the picture only when it asks. The first words of a live session may wait a few seconds while it gets ready.

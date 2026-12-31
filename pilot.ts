@@ -138,7 +138,7 @@ const SETTLE_MS = 300;
 /** How long a live session's last work may still take before it is summed up as it is. */
 const WORK_MS = 15 * 60_000;
 const SUMMARY = `The live session is over. Write its summary for the main chat, for the user and the agent there. One to eight lines, each beginning "- ", of what was done and found, plainly, with the names and numbers that matter. Say what failed. Then a line "- Still open: …" for each thing unfinished or waiting for the user. No codes, passwords or sign-in links, and nothing private they didn't ask about. Nothing but those lines, and no tools.`;
-const UNSAID = `You ended without a word, and the user sees no chat. Say in a few words where this stands: done, or what it waits for ("Waiting for your Touch ID."). No tools.`;
+const UNSAID = `You stopped without a word: your last step may not have been understood. If what they asked isn't done, go on with it now, in simpler steps. If it is, say in a few words where it stands: done, or what it waits for ("Waiting for your Touch ID.").`;
 /** How long after a live session the next one goes on in its thread. */
 const SAME_THREAD_MS = 10 * 60_000;
 const FRESH =
@@ -149,6 +149,8 @@ const GET_READY =
 	"Getting ready: there is nothing to do yet, so use no tools and answer only “…”. What the user says comes next.";
 /** How long a person's first words wait at most for a model to get ready. */
 const WARM_MS = 15_000;
+/** How long nothing new on the Deck is no worry yet. */
+const QUIET_LONG_MS = 5_000;
 const MODEL_GONE = "Your chosen model isn't available. Pick one in Computer settings.";
 const SENDS = /\b(?:send|share|pass|post|put|give|forward|drop|add|tell|message)\b/i;
 const CHATS_MAX = 500;
@@ -223,6 +225,10 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				pace: join(FOLDER, `pace-${id}.json`),
 			};
 		};
+		/** When the Deck was last told something, and when that was more than that it still thinks. */
+		let toldAt = 0;
+		let busyAt = 0;
+		const spokeAt = () => busyAt;
 		const tell = (
 			message:
 				| HudMessage
@@ -231,6 +237,10 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				| { readonly type: "asked"; readonly id: string }
 				| { readonly type: "words"; readonly words: string[] },
 		) => {
+			if (message.type === "status") {
+				if (!/^Still thinking/.test(message.text)) busyAt = Date.now();
+				toldAt = Date.now();
+			}
 			if (line !== undefined && !line.destroyed) line.write(`${JSON.stringify(message)}\n`);
 			if (message.type === "status" && message.mood === "acting" && direction?.stepped === false) {
 				direction.stepped = true;
@@ -466,6 +476,14 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					const { state, answers } = await stateOf(target);
 					if (state === "working") {
 						worked = true;
+						// A long thought says so: silence looks like a hang.
+						const quiet = Date.now() - toldAt;
+						if (stay && speech === undefined && quiet > QUIET_LONG_MS)
+							tell({
+								type: "status",
+								mood: "thinking",
+								text: `Still thinking… ${Math.round((Date.now() - spokeAt()) / 1000)} s`,
+							});
 						await offer(session).catch((error: unknown) => log(`not asked on the Mac: ${why(error)}`));
 					}
 					// The newest answer since: a quick run may end between two reads, never seen at work.
@@ -491,6 +509,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 							);
 							continue;
 						}
+						if (asked && worked) log("agent: went on after it stopped without a word");
 						if (direction !== undefined) log(`done ${since(direction.at)} after they finished`);
 						direction = undefined;
 						const { usedAt, pointed } = hud.ended();
