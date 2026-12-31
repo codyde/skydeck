@@ -1,0 +1,164 @@
+/* Skydeck's look in Pi: one palette, Frost, light and dark with Pi. Pi's own controls inside take it through their
+ * tokens; nothing outside is touched. The typefaces are the person's own where there are some (`fonts.ts`). */
+.frost {
+	--sd-face: light-dark(#ffffff, #141518);
+	--sd-well: light-dark(#f7f7f6, #0d0e10);
+	--sd-fg: light-dark(#191a1d, #f8f7f5);
+	--sd-dim: light-dark(#575961, #acafb8);
+	--sd-line: light-dark(#e0e0df, #303136);
+	--sd-edge: light-dark(#c3c5c9, #42444b);
+	--sd-accent: light-dark(#366484, #9bcce4);
+	--sd-hover: light-dark(#345f7e, #a1cfe5);
+	--sd-pressed: light-dark(#325d7a, #a4d0e6);
+	--sd-on-accent: light-dark(#ffffff, #0b0c0e);
+	--sd-mono: "Skydeck Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+	--semantic-color-background-fill-primary: var(--sd-accent);
+	--semantic-color-background-fill-primary-hover: var(--sd-hover);
+	--semantic-color-background-fill-primary-active: var(--sd-pressed);
+	--semantic-color-text-on-primary-fill: var(--sd-on-accent);
+	--semantic-color-icon-on-primary-fill: var(--sd-on-accent);
+	--semantic-color-text-primary: var(--sd-fg);
+	--semantic-color-text-secondary: var(--sd-dim);
+	--semantic-color-text-link: var(--sd-accent);
+	--semantic-color-text-information: var(--sd-accent);
+	--semantic-color-border-information: var(--sd-accent);
+	--semantic-color-border-secondary: var(--sd-line);
+	--semantic-color-focus-ring: var(--sd-accent);
+	--semantic-color-background-fill-ghost-hover: color-mix(in srgb, var(--sd-accent) 9%, transparent);
+	--semantic-color-background-fill-ghost-active: color-mix(in srgb, var(--sd-accent) 15%, transparent);
+	color: var(--sd-fg);
+	font-family: "Skydeck Sans", var(--semantic-font-family-ui, system-ui), sans-serif;
+}
+
+.button {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-block-size: 36px;
+	margin: 0;
+	padding: 0 13px;
+	border: 1px solid var(--sd-edge);
+	border-radius: 7px;
+	background: var(--sd-face);
+	color: var(--sd-fg);
+	font: 400 13px / 1.3 var(--sd-mono);
+	letter-spacing: -0.025em;
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background-color 120ms,
+		border-color 120ms;
+}
+
+.button:hover {
+	border-color: var(--sd-dim);
+	background: color-mix(in srgb, var(--sd-fg) 6%, var(--sd-face));
+}
+
+.button:active {
+	transform: translateY(1px);
+}
+
+.button:focus-visible {
+	outline: 2px solid var(--sd-accent);
+	outline-offset: 2px;
+}
+
+.button:disabled {
+	opacity: 0.42;
+	cursor: progress;
+}
+
+.main {
+	padding-inline-end: 26px;
+	border-color: transparent;
+	background: var(--sd-accent);
+	color: var(--sd-on-accent);
+	font-weight: 700;
+}
+
+.main:hover {
+	border-color: transparent;
+	background: var(--sd-hover);
+}
+
+.main:active {
+	background: var(--sd-pressed);
+}
+
+.main::after {
+	position: absolute;
+	inset-block: 2px;
+	inset-inline-end: 2px;
+	inline-size: 16px;
+	background: radial-gradient(circle, currentcolor 1.1px, transparent 1.2px) right bottom / 4px 4px;
+	content: "";
+	mask-image: linear-gradient(112deg, transparent 20%, #000);
+	opacity: 0.32;
+	pointer-events: none;
+}
+
+.quiet {
+	border-color: transparent;
+	background: transparent;
+	color: var(--sd-dim);
+}
+
+.quiet:hover {
+	border-color: transparent;
+	color: var(--sd-fg);
+}
+
+.card {
+	min-inline-size: 0;
+	border: 1px solid var(--sd-line);
+	border-radius: 11px;
+	background: var(--sd-face);
+}
+
+.bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin: 0;
+	padding: 12px 16px;
+	border-block-end: 1px solid var(--sd-line);
+	font: 400 13px / 1.4 var(--sd-mono);
+	letter-spacing: -0.02em;
+}
+
+.state {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--sd-dim);
+	font-size: 12px;
+}
+
+.state::before {
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: 1px;
+	background: currentcolor;
+	content: "";
+}
+
+.on {
+	color: var(--sd-accent);
+}
+
+@media (pointer: coarse) {
+	.button {
+		min-block-size: 44px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.button {
+		transition: none;
+	}
+}

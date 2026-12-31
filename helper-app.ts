@@ -1,0 +1,91 @@
+// The Mac helper's app: where it is, which one this version of the plugin wants, and getting it. Only the very file
+// published for this version is taken (its SHA-256 is here), signed by who makes Skydeck and notarized by Apple.
+// Server code only.
+
+import { existsSync } from "node:fs";
+import { chmod, mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { MEANS, type Means, putApp, run } from "./get-app.ts";
+
+/** `helper/release.sh` writes these two. */
+export const HELPER = {
+	version: "0.21.0",
+	sha256: "bfeb9f66100c57c129fd361f9b83ae18e6c8810d00cdf4dc8ac32bdada667fcc",
+};
+
+const urlOf = (version: string) =>
+	`https://github.com/codyde/skydeck/releases/download/helper-v${version}/Skydeck-${version}.zip`;
+/** What its signature must say. A helper someone built is theirs, and never checked against this. */
+const SIGNED = '=anchor apple generic and identifier "skydeck.helper" and certificate leaf[subject.OU] = "6NCJTNDL43"';
+
+/** A test gives a folder of its own, and connects by itself instead of the app. */
+export const TEST = process.env.SKYDECK_TEST_FOLDER;
+export const FOLDER = TEST ?? join(homedir(), "Library/Application Support/Skydeck");
+export const APP = join(FOLDER, "Skydeck.app");
+
+/** Whether `a` is an earlier version than `b`. */
+export function older(a: string, b: string): boolean {
+	const [left, right] = [a, b].map((each) => each.split(".").map((part) => Number.parseInt(part, 10) || 0));
+	for (let at = 0; at < 3; at += 1) {
+		const difference = (left![at] ?? 0) - (right![at] ?? 0);
+		if (difference !== 0) return difference < 0;
+	}
+	return false;
+}
+
+const versionOf = async (app: string): Promise<string> =>
+	(
+		await run("/usr/bin/plutil", [
+			"-extract",
+			"CFBundleShortVersionString",
+			"raw",
+			"-o",
+			"-",
+			join(app, "Contents/Info.plist"),
+		])
+	).stdout.trim();
+
+export type Wanted = { readonly version: string; readonly sha256: string };
+
+/**
+ * Puts the helper this version wants in its place, unless one at least as new is there. Answers whether it did; throws
+ * when there is none to get or it isn't what it should be, and then leaves what was there.
+ */
+export async function installHelper(
+	wanted: Wanted = HELPER,
+	folder: string = FOLDER,
+	means: Means = MEANS,
+): Promise<boolean> {
+	const app = join(folder, "Skydeck.app");
+	if (existsSync(app)) {
+		const has = await versionOf(app).catch(() => "0");
+		if (!older(has, wanted.version)) return false;
+	}
+	if (wanted.sha256 === "") throw new Error("no helper is published for this version");
+	await mkdir(folder, { recursive: true, mode: 0o700 });
+	await chmod(folder, 0o700);
+	const most = { bytes: 20 * 1024 * 1024, ms: 60_000 };
+	await putApp(app, { url: urlOf(wanted.version), sha256: wanted.sha256, signed: SIGNED, packed: "zip", most }, means);
+	return true;
+}
+
+export const helperInstalled = () => TEST !== undefined || existsSync(APP);
+
+let under: Promise<void> | undefined;
+/** Has the helper there and new enough; one at a time. An old one stays in use when the new one can't be had. */
+export function haveHelper(): Promise<void> {
+	if (TEST !== undefined) return Promise.resolve();
+	under ??= (async () => {
+		try {
+			// The one running is the one before: the next start is the new one's.
+			if (await installHelper()) await run("/usr/bin/pkill", ["-x", "Skydeck"]).catch(() => undefined);
+		} catch (error) {
+			console.warn("skydeck: the Mac helper wasn't installed", error);
+			if (!helperInstalled()) throw error;
+		}
+	})().finally(() => {
+		under = undefined;
+	});
+	return under;
+}

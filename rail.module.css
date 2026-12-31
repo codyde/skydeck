@@ -1,0 +1,72 @@
+/* Skydeck's group in the sidebar, on the rail's own measures so it reads as one more group of it. */
+
+/* Pi's own rows in it start where the group's do. */
+.group {
+	--rail-row-start: 6px;
+	--rail-step: 20px;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr) auto;
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-control-gap-large);
+	box-sizing: border-box;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding: 0 8px 0 6px;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.under {
+	padding-inline-start: 26px;
+}
+
+.row:hover:not(:disabled) {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.row:disabled {
+	cursor: default;
+}
+
+.row:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lead {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--semantic-color-text-secondary);
+}
+
+.live,
+.live .lead {
+	color: light-dark(#366484, #9bcce4);
+}
+
+.none {
+	margin: 0;
+	padding: 4px 8px 4px 54px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (width < 48rem) {
+	.row {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
