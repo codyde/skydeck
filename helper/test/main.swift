@@ -62,5 +62,20 @@ check(values(door.pass(piece(3), counts: false)) == [0], "then passed on as sile
 check(values(door.pass(piece(4), counts: true)) == [2, 3, 4], "the start of a word comes with it")
 check(values(door.pass(piece(5), counts: true)) == [5], "and nothing twice")
 
+// The pointer's way: through each target exactly, bending on, and never with a jump.
+func near(_ a: CGPoint, _ b: CGPoint, _ most: Double = 0.01) -> Bool { hypot(a.x - b.x, a.y - b.y) < most }
+let (here, one, two) = (CGPoint(x: 0, y: 0), CGPoint(x: 400, y: 0), CGPoint(x: 400, y: 300))
+let bend = Glide(from: here, to: one, next: two, seconds: 0.3)
+check(near(bend.at(0), here) && near(bend.at(0.3), one) && near(bend.at(9), one), "it starts where it is and goes through the target")
+check(bend.arriving.dx > 50 && bend.arriving.dy > 50, "already bending toward the next")
+let on = Glide(from: one, going: bend.going(0.3), to: two, next: nil, seconds: 0.3)
+check(on.leaving == bend.arriving && on.arriving == .zero, "the next leaves as this one came, and the last comes to rest")
+check((0...60).allSatisfy { near(bend.at(Double($0) / 200), bend.at(Double($0 + 1) / 200), 14) }, "without a jump")
+check(Glide(from: here, to: one, next: here, seconds: 0.3).arriving == .zero, "straight back: it stops first")
+let half = bend.going(0.15), step = bend.at(0.151)
+check(abs((step.x - bend.at(0.149).x) / 0.002 - half.dx) < 20, "its speed is what it says")
+let turned = Glide(from: bend.at(0.15), going: half, to: two, next: nil, seconds: 0.3)
+check(near(turned.at(0.001), CGPoint(x: bend.at(0.15).x + half.dx * 0.001, y: bend.at(0.15).y + half.dy * 0.001), 0.2), "sent elsewhere on the way, it turns without a jerk")
+
 if failed > 0 { exit(1) }
 print("the helper's checks pass")

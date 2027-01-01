@@ -5,7 +5,7 @@ import { beforeEach, it } from "node:test";
 import type { App, Ask, Step } from "../contract.ts";
 import { Desk, isStrip } from "../desk.ts";
 import { DriverError } from "../driver.ts";
-import { hud } from "../hud.ts";
+import { type HudMessage, hud } from "../hud.ts";
 import { type FakeDriver, fakeDriver } from "./fake-driver.ts";
 
 const NOTES = { bundle: "com.apple.Notes", name: "Notes" };
@@ -413,4 +413,29 @@ it("gives up on words in a window that stands still", async () => {
 	const took = Date.now() - began;
 	assert.ok(took > 5_500 && took < 9_000, `${took} ms`);
 	assert.match(report, /stands still/);
+});
+
+it("clicks as the pointer lands, and sends it on to the next step's at once", async () => {
+	const told: HudMessage[] = [];
+	hud.ended();
+	hud.connect((message) => told.push(message));
+	hud.hello("0.24.0");
+	try {
+		await desk.run({ app: "Notes", steps: [SAVE] });
+		assert.equal(told.filter(({ type }) => type === "glide").length, 0);
+		hud.hello("0.25.0");
+		hud.ended();
+		told.length = 0;
+		await desk.run({ app: "Notes", steps: [SAVE, { do: "type", on: 3, text: "hi" }] });
+		const moves = told.flatMap((each) => (each.type === "glide" || each.type === "press" ? [each] : []));
+		assert.deepEqual(
+			moves.map(({ type }) => type),
+			["glide", "press", "glide", "press"],
+		);
+		const [first, , second] = moves;
+		assert.ok(first?.type === "glide" && second?.type === "glide");
+		assert.deepEqual(first.next, { x: second.x, y: second.y });
+	} finally {
+		hud.connect(undefined);
+	}
 });

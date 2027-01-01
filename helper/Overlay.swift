@@ -227,12 +227,12 @@ struct DeckView: View {
 }
 
 /// A panel over every app and space. It never makes Skydeck the active app; `writes`: it may have the keyboard.
-private final class OverPanel: NSPanel {
+final class OverPanel: NSPanel {
 	var writes = false
 	override var canBecomeKey: Bool { writes }
 }
 
-private func panel(clickable: Bool) -> OverPanel {
+func overPanel(clickable: Bool) -> OverPanel {
 	let made = OverPanel(
 		contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
 	made.isOpaque = false
@@ -248,7 +248,7 @@ private func panel(clickable: Bool) -> OverPanel {
 
 final class Deck {
 	let model = DeckModel()
-	private let window = panel(clickable: true)
+	private let window = overPanel(clickable: true)
 	private lazy var host = NSHostingView(rootView: DeckView(card: Card(mood: .done), model: model))
 	private var hiding: DispatchWorkItem?
 	private var screen: NSScreen?
@@ -374,10 +374,12 @@ private final class OutlineView: NSView {
 
 /// The line round the window an agent uses: it goes where the window goes, and only shows while it is in front.
 final class Outline {
-	private let window = panel(clickable: false)
+	private let window = overPanel(clickable: false)
 	private let view = OutlineView()
 	private var target: Int?
 	private var timer: Timer?
+	/// Whether the window followed is on a desktop that shows, in front or not.
+	var onSeen: (Bool) -> Void = { _ in }
 
 	init() {
 		// Under the Deck and the rings.
@@ -409,12 +411,15 @@ final class Outline {
 			guard let bounds = info[kCGWindowBounds as String] as? NSDictionary else { return nil }
 			return CGRect(dictionaryRepresentation: bounds)
 		}
+		onSeen(plain.contains { ($0[kCGWindowNumber as String] as? Int) == target })
 		let front = plain.first { (box($0)?.width ?? 0) > 80 && (box($0)?.height ?? 0) > 80 }
 		guard
 			let mine = plain.first(where: { ($0[kCGWindowNumber as String] as? Int) == target }), let at = box(mine),
 			let owner = mine[kCGWindowOwnerPID as String] as? Int, owner == front?[kCGWindowOwnerPID as String] as? Int,
 			let main = NSScreen.screens.first
-		else { return window.orderOut(nil) }
+		else {
+			return window.orderOut(nil)
+		}
 		let frame = NSRect(x: at.minX, y: main.frame.height - at.maxY, width: at.width, height: at.height)
 		// A window that fills its screen has no outside: the line goes just inside it.
 		let full = NSScreen.screens.contains { $0.frame.width <= frame.width + 4 && $0.frame.intersects(frame) }
@@ -462,7 +467,7 @@ final class Rings {
 		let room: Double = label.isEmpty ? 0 : 30
 		let width = max(w + 18, label.isEmpty ? 34 : 34 + Double(label.count) * 8.5)
 		let height = max(h + 18, 34) + room
-		let window = panel(clickable: false)
+		let window = overPanel(clickable: false)
 		let left = label.isEmpty ? x + w / 2 - width / 2 : x - 9
 		window.setFrame(NSRect(x: left, y: Double(top) - (y + h / 2 + (height - room) / 2) , width: width, height: height), display: false)
 		let view = RingView(label: label)

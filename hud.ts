@@ -9,6 +9,16 @@ export type HudMessage =
 	| { readonly type: "aside"; readonly text: string }
 	/** The window worked in, by its number: the Mac draws a line round it. */
 	| { readonly type: "window"; readonly id: number }
+	/** The agent's pointer sets out for x,y and is there in `for` seconds; `next`: it goes on there. */
+	| {
+			readonly type: "glide";
+			readonly x: number;
+			readonly y: number;
+			readonly next?: { readonly x: number; readonly y: number };
+			readonly for: number;
+	  }
+	/** The pointer clicks where it is. */
+	| { readonly type: "press" }
 	| { readonly type: "status"; readonly mood: Mood; readonly text: string; readonly for?: number }
 	| {
 			readonly type: "ring";
@@ -24,6 +34,8 @@ export type HudMessage =
 const screen = { turn: 0, usedAt: 0, pointed: false };
 
 let sink: ((message: HudMessage) => void) | undefined;
+/** Whether the helper on the line draws the pointer: one from before 0.25 does not. */
+let draws = false;
 const stops = new Set<() => void>();
 
 export const hud = {
@@ -47,12 +59,22 @@ export const hud = {
 	get on(): boolean {
 		return sink !== undefined;
 	},
+	/** Whether the Mac draws the agent's pointer itself, so the driver needn't. */
+	get glides(): boolean {
+		return sink !== undefined && draws;
+	},
+	/** The helper said which version it is. */
+	hello(version: string): void {
+		const [major = 0, minor = 0] = version.split(".").map(Number);
+		draws = major > 0 || minor >= 25;
+	},
 	tell(message: HudMessage): void {
 		sink?.(message);
 	},
 	/** The helper's line, or undefined once it is gone. */
 	connect(next: typeof sink): void {
 		sink = next;
+		draws = false;
 	},
 	/** `stop` runs at a Stop from the Mac, until the answer is called. */
 	onStop(stop: () => void): () => void {

@@ -92,6 +92,7 @@ export function fakeDriver(): FakeDriver {
 					subrole,
 					label,
 					screenshot_frame: { x: index * 100, y: 0, w: 90, h: 20 },
+					frame: { x: index * 100, y: 0, w: 90, h: 20 },
 				});
 				return answer(
 					{

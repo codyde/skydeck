@@ -1119,6 +1119,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			readonly id?: unknown;
 			readonly yes?: unknown;
 			readonly near?: unknown;
+			readonly version?: unknown;
 			readonly kept?: unknown;
 		}) => {
 			if (message.type === "said" && typeof message.text === "string") {
@@ -1159,6 +1160,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					tied.set("");
 					void tidy();
 				}
+			} else if (message.type === "hello") {
+				hud.hello(typeof message.version === "string" ? message.version : "");
 			} else if (message.type === "halt") {
 				log("halt");
 				void stop();

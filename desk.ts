@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import type { Ahead, App, Ask, Entry, Look, RunArgs, Shot, Step } from "./contract.ts";
 import type { Driver } from "./driver.ts";
 import { codeOf } from "./events.ts";
+import { LEAD_MS, middle, Way } from "./glide.ts";
 import { hud as deck } from "./hud.ts";
 import {
 	describe,
@@ -35,6 +36,7 @@ import {
 	finding,
 	isDiff,
 	lean,
+	moved,
 	number,
 	readable,
 	readableChanges,
@@ -120,12 +122,12 @@ const why = (error: unknown) => (error instanceof Error ? error.message : String
 /** Roles whose click some apps ignore in the background: tried again in front when nothing happened. */
 const SHY = /^AX(StaticText|Row|Cell|Group|Image|OutlineRow)$/;
 
-const NO_DECK = { tell: () => undefined, used: () => undefined, on: false, turn: 0 } as const;
+const NO_DECK = { tell: () => undefined, used: () => undefined, on: false, glides: false, turn: 0 } as const;
 
 export class Desk {
 	readonly #parts: DeskParts;
 	/** What this Mac shows of the work; of another computer's nothing: its windows aren't on this screen. */
-	get #hud(): Pick<typeof deck, "tell" | "used" | "on" | "turn"> {
+	get #hud(): Pick<typeof deck, "tell" | "used" | "on" | "turn" | "glides"> {
 		return this.#parts.elsewhere?.() === true ? NO_DECK : deck;
 	}
 	#seen: Seen | undefined;
@@ -138,6 +140,13 @@ export class Desk {
 	#pictured = false;
 	/** The window brought forward last, in which run. */
 	#raised = { id: 0, turn: -1 };
+	readonly #way = new Way();
+	/** Sets the pointer off to the next step's, once it has landed. */
+	#onward: ReturnType<typeof setTimeout> | undefined;
+	/** Whether a click is on its way that the pointer has yet to show. */
+	#pressing = false;
+	/** Whether the driver draws its own pointer, and the run in which it was last told not to: one started anew does. */
+	#drivers = { enabled: true, turn: -1 };
 	/** What the agent typed last, and in which window, until it clicks or presses a key. */
 	#typed = { window: 0, text: "" };
 	/** The questions a person said yes to, each used once. */
@@ -228,7 +237,7 @@ export class Desk {
 					? { do: "click", on: openable(seen.elements, seen.frame).get(step.click)?.index ?? -1 }
 					: { do: "scroll", direction: step.scroll };
 			if (taken.on === -1) throw new Refused("It isn't there any more, or does more than open.");
-			this.#ring(taken, seen);
+			await this.#glide(taken, seen);
 			await this.#take(taken, seen);
 			this.#note(`${capital(describe(taken, [...seen.elements.values()]))} while you spoke`, true);
 			await pause(POLL_MS);
@@ -367,7 +376,7 @@ export class Desk {
 						dirty = false;
 						step = { ...asked, on: found.element.index };
 					} else if (asked.on !== undefined) {
-						checkSame(asked.on, base, now);
+						step = { ...asked, on: sameNow(asked.on, base, now) };
 					}
 					// A point is one of the last picture: the reads between steps have none.
 					const pointed = (step.on === undefined && step.x !== undefined) || step.do === "drag";
@@ -389,7 +398,13 @@ export class Desk {
 					this.#hud.tell({ type: "status", mood: "acting", text: capital(words) });
 					// A step may have opened another window: the person sees that one too.
 					await this.#raise(now.window, now.app);
-					this.#ring(step, now);
+					await this.#glide(
+						step,
+						now,
+						now === base
+							? args.steps.slice(index + 1)
+							: args.steps.slice(index + 1).filter(({ on }) => on === undefined),
+					);
 					if (step.do === "wait" && (step.ms ?? 500) <= WAIT_SHORT_MS && args.steps.length > 1) {
 						const settled = await this.#settled(await this.#again(now, base), 250, step.ms ?? 500);
 						now = settled.seen;
@@ -432,6 +447,8 @@ export class Desk {
 					this.#note(capital(words), true);
 					trace();
 				} catch (error) {
+					clearTimeout(this.#onward);
+					this.#pressing = false;
 					if (error instanceof Stopped) {
 						line(STOPPED);
 						this.#note("Stopped by a person", false);
@@ -768,7 +785,9 @@ export class Desk {
 		if (base === undefined || base.window.id !== now.window.id)
 			return this.#whole(await this.#read(now.app, true), mark);
 		const read = await this.#readWindow(now.app, now.window, true, base);
-		if (read.seen.view === "" || !isDiff(read.raw)) return this.#whole(await this.#read(now.app, true), mark);
+		// Once numbers moved, those the agent knows are wrong: it gets them all anew.
+		if (read.seen.view === "" || !isDiff(read.raw) || moved(read.raw))
+			return this.#whole(await this.#read(now.app, true), mark);
 		const changes = readableChanges(changesOf(read.raw), read.seen.elements, read.seen.frame);
 		// Most of it changed: whole is shorter to read than what went and what came.
 		if (changes.length > TEXT_MAX / 2) return this.#whole(await this.#read(now.app, true), mark);
@@ -832,6 +851,61 @@ export class Desk {
 	}
 
 	/** Draws around what a step acts on, while the Mac shows it. */
+	/**
+	 * Brings the pointer to what a step is for, and answers as it lands. Then it sets out for the next step's, while the
+	 * desk still reads what this one did: it is often there already when that step's turn comes.
+	 */
+	async #glide(step: Step, seen: Seen, later: readonly Step[] = []): Promise<void> {
+		this.#cursor();
+		if (!this.#hud.glides || step.do === "point") this.#ring(step, seen);
+		clearTimeout(this.#onward);
+		if (!this.#hud.glides) return;
+		// The step before was done sooner than it landed.
+		if (this.#pressing) this.#press();
+		// It left the screen when the last run ended.
+		if (this.#way.turn !== this.#hud.turn) this.#way.anew(this.#hud.turn);
+		const boxOf = (each: Step | undefined): Box | undefined => {
+			if (each === undefined || !["click", "type", "set", "point", "scroll", "drag"].includes(each.do))
+				return undefined;
+			const aimed = this.#aimed(each, seen);
+			if (aimed === undefined) return undefined;
+			return targetOf(aimed, [...seen.elements.values()])?.screen ?? pointOf(aimed, seen);
+		};
+		const box = boxOf(step);
+		if (box === undefined) return;
+		const touches = step.do === "click" || step.do === "type" || step.do === "set";
+		const [next, then] = later.slice(0, 2).map(boxOf);
+		const set = (to: Box, on: Box | undefined) => {
+			const { ms, tell } = this.#way.go(middle(to));
+			if (!tell) return ms;
+			this.#hud.tell({ type: "glide", ...middle(to), ...(on && { next: middle(on) }), for: ms / 1000 });
+			return ms;
+		};
+		const ms = set(box, next);
+		this.#pressing = touches;
+		this.#onward = setTimeout(() => {
+			if (touches) this.#press();
+			if (next !== undefined) set(next, then);
+		}, ms);
+		await pause(Math.max(0, ms - LEAD_MS));
+	}
+
+	#press(): void {
+		this.#pressing = false;
+		this.#hud.tell({ type: "press" });
+	}
+
+	/** One pointer on the screen: the driver's goes where the Mac helper draws one. */
+	#cursor(): void {
+		if (this.#parts.elsewhere?.() === true) return;
+		const enabled = !this.#hud.glides;
+		const { turn } = this.#hud;
+		if (this.#drivers.enabled === enabled && (enabled || this.#drivers.turn === turn)) return;
+		this.#drivers = { enabled, turn };
+		// Before the step that follows, as the driver takes calls in their order. An older driver has no such call.
+		void this.#call("set_agent_cursor", { enabled }).catch(() => undefined);
+	}
+
 	#ring(step: Step, seen: Seen): void {
 		if (!this.#hud.on || !(step.do === "click" || step.do === "type" || step.do === "set" || step.do === "point"))
 			return;
@@ -988,17 +1062,24 @@ function checkStep(step: Step, seen: Seen): void {
 	}
 }
 
-/** Refuses a number that no longer means what it did in the agent's view. */
-function checkSame(index: number, base: Seen, now: Seen): void {
-	if (now === base) return;
-	const [before, after] = [base.elements.get(index), now.elements.get(index)];
-	const same =
-		before !== undefined &&
-		after !== undefined &&
-		base.window.id === now.window.id &&
-		before.role === after.role &&
-		(before.names[0] ?? "") === (after.names[0] ?? "");
-	if (!same) throw new Refused(`[${index}] is something else since the steps before it: use \`find\`.`);
+/** The number now of what the agent knows as `index`; refused where that can't be told. */
+function sameNow(index: number, base: Seen, now: Seen): number {
+	if (now === base) return index;
+	const wanted = base.elements.get(index);
+	const like = (seen: Seen) =>
+		[...seen.elements.values()]
+			.filter(({ role, names }) => role === wanted?.role && (names[0] ?? "") === (wanted.names[0] ?? ""))
+			.sort((a, b) => a.index - b.index);
+	if (wanted !== undefined && base.window.id === now.window.id) {
+		// Its number may have moved. Of several alike it is the one in the same place among them, if none came or went.
+		const [before, after] = [like(base), like(now)];
+		const found = after[before.findIndex((each) => each.index === index)];
+		if (found !== undefined && before.length === after.length) return found.index;
+		const there = now.elements.get(index);
+		const stayed = there !== undefined && after.includes(there) && wanted.screen !== undefined;
+		if (stayed && JSON.stringify(there.screen) === JSON.stringify(wanted.screen)) return index;
+	}
+	throw new Refused(`[${index}] is something else since the steps before it: use \`find\`.`);
 }
 
 const isShy = (step: Step, elements: readonly Element[]): boolean =>

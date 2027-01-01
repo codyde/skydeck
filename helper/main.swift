@@ -12,6 +12,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 	private let outline = Outline()
 	private let hand = Hand()
 	private let rings = Rings()
+	private let pointer = Pointer()
 	private let talk = TalkKey()
 	private let escape = EscapeWatch()
 	private var status: NSStatusItem?
@@ -71,7 +72,8 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		escape.onOnce = { [weak self] in if let self, self.ears.listening, !self.live { self.forget() } }
 		escape.onTwice = { [weak self] in self?.stop() }
 		menu()
-		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.24.0"]) }
+		outline.onSeen = { [weak self] seen in self?.pointer.cover(!seen) }
+		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.25.0"]) }
 		link.onClosed = { [weak self] in self?.quiet() }
 		link.onGone = { NSApp.terminate(nil) }
 		link.onMessage = { [weak self] in self?.told($0) }
@@ -243,6 +245,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		case .halt:
 			link.send(["type": "halt"])
 			rings.clear()
+			pointer.hide()
 			outline.clear()
 			doing = nil
 			ask = nil
@@ -299,6 +302,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		link.send(["type": "stop"])
 		link.send(["type": "live", "on": false])
 		rings.clear()
+		pointer.hide()
 		outline.clear()
 		doing = nil
 		ask = nil
@@ -396,6 +400,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		typing = false
 		rest()
 		rings.clear()
+		pointer.hide()
 		outline.clear()
 		deck.hide()
 	}
@@ -411,6 +416,8 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 			doing = works ? (mood, text) : nil
 			rest()
 			if works { word = nil }
+			pointer.breathe(mood == .thinking || mood == .waiting)
+			if !works { pointer.hide(after: 1.5) }
 			if mood == .done || mood == .problem, ears.listening {
 				let seconds = message["for"] as? Double ?? 5
 				word = (mood, text, Date().addingTimeInterval(seconds))
@@ -425,6 +432,14 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 			rings.show(
 				x: x, y: y, w: message["w"] as? Double ?? 0, h: message["h"] as? Double ?? 0,
 				label: message["label"] as? String ?? "", for: message["for"] as? Double ?? 0.6)
+		case "glide":
+			guard let x = message["x"] as? Double, let y = message["y"] as? Double else { return }
+			let top = NSScreen.screens.first?.frame.height ?? 0
+			let next = message["next"] as? [String: Any]
+			let on = (next?["x"] as? Double).flatMap { x in (next?["y"] as? Double).map { CGPoint(x: x, y: top - $0) } }
+			let seconds = message["for"] as? Double ?? 0.3
+			pointer.go(to: CGPoint(x: x, y: top - y), next: on, seconds: seconds)
+		case "press": pointer.press()
 		case "window":
 			if let id = message["id"] as? Int { outline.follow(id) }
 		case "ask":
@@ -458,6 +473,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 			doing = nil
 			ask = nil
 			outline.clear()
+			pointer.hide(after: 1.5)
 			rest()
 			draw()
 		case "quit": NSApp.terminate(nil)

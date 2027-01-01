@@ -68,6 +68,13 @@ try {
 		const seen = `${look?.text ?? ""}\n${(await desk.see({ app: "Calculator" })).text}`;
 		return /\b42\b/.test(seen) ? undefined : "no 42 on it";
 	});
+	await check("clicks the right ones after a result, when they all moved", async () => {
+		// The result goes at the first digit, and every button's number with it.
+		const { report, look } = await keys("7", "Multiply", "6", "Equals", "8", "Multiply", "9", "Equals");
+		if (/FAILED/.test(report)) return report;
+		const seen = `${look?.text ?? ""}\n${(await desk.see({ app: "Calculator" })).text}`;
+		return /\b72\b/.test(seen) ? undefined : "no 72 on it";
+	});
 	await check("one click, to its answer", async () => ((await keys("7")).look === null ? "no look" : undefined), 5);
 	execFileSync("/usr/bin/open", ["-a", "TextEdit", file]);
 	await pause(1_500);

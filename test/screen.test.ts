@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { isSlow, lightLook, unread } from "../pace.ts";
-import { changesOf, elementsAfter, finding, isDiff, lean, readable, readableChanges } from "../screen.ts";
+import { changesOf, elementsAfter, finding, isDiff, lean, moved, readable, readableChanges } from "../screen.ts";
 
 const row = (index: number, role: string, label: string, y = 10) => ({
 	element_index: index,
@@ -61,6 +61,39 @@ it("keeps unchanged elements across a read of changes, named by the new snapshot
 		'+ [3] Button (Clear)\n~ StaticText = "7"\n- [3] Button (All Clear)',
 	);
 	assert.equal(isDiff({ ...FIRST, tree_markdown: "x" }), false);
+});
+
+it("gives each element the number it has now, when one before it went", () => {
+	// As Calculator does it: the last result goes at the first digit, and every button moves up by one.
+	const first = {
+		snapshot_id: "s1",
+		elements: ["Last Expression", "Delete", "All Clear", "Multiply", "4", "6"].map((label, index) => ({
+			...row(index + 1, "AXButton", label),
+			...(label === "6" ? { parent_index: 5 } : {}),
+		})),
+		tree_markdown: "",
+	};
+	const then = {
+		snapshot_id: "s2",
+		since_status: "diff",
+		elements: [{ ...row(2, "AXButton", "Clear"), element_token: "s2:2" }],
+		tree_diff:
+			"since s1: 1 added\n+ [2] AXButton (Clear)\n- [1] AXButton (Last Expression)\n- [3] AXButton (All Clear)\nreindexed: [2] -> [1]\nreindexed: [4-6] -> [3-5]",
+	};
+	const after = elementsAfter(elementsAfter(undefined, first), then);
+	assert.deepEqual(
+		[...after].sort(([a], [b]) => a - b).map(([at, { index, names, token }]) => [at, index, names[0], token]),
+		[
+			[1, 1, "Delete", "s2:1"],
+			[2, 2, "Clear", "s2:2"],
+			[3, 3, "Multiply", "s2:3"],
+			[4, 4, "4", "s2:4"],
+			[5, 5, "6", "s2:5"],
+		],
+	);
+	assert.equal(after.get(5)?.parent, 4);
+	assert.equal(moved(then), true);
+	assert.equal(moved(SECOND), false);
 });
 
 it("finds by words: exact first, never out of sight, and never guesses between two", () => {
