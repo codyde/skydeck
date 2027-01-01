@@ -58,6 +58,7 @@ const REMEMBER = "computer_remember";
 
 const HOW = `You can see and operate apps on the user's Mac with ${LOOK}, ${ACT} and ${ASK_APP}.
 - Your turns are what takes time: do as much as you can in each. When you know an app, start with ${ACT} and \`app\`, no look before. Batch up to 20 steps, through several windows and pages: \`find\` names what to act on by its words and waits up to 4 s for it to appear; \`until\` waits for words to show (or \`gone\`), instead of looking again and again.
+- A name they say may be an app's and also a site's, a company's or a project's ("check my Notion invoices", "the Lighthouse repo"): open the app of that name only when they ask for the app, or what they want is done in it. Else go where the thing is.
 - A look gives a picture and the window's controls as [numbers]. Numbers (\`on\`) belong to one \`view\`; use \`x\`,\`y\` (pixels of the picture) only for what has neither number nor words. ${ACT} answers with what changed, so don't look after it.
 - The app you work in comes to the front, so the user sees it; steps don't take their mouse. If the answer says nothing changed, retry once with \`front: true\`. "sent" means delivered: check what changed before you say something is done.
 - When the user asks where something is or how to do it, show them: \`point\` draws a ring with your \`text\` beside it on their screen.

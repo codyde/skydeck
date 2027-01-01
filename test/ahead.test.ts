@@ -30,7 +30,7 @@ it("has the small model that looks ahead in a session just made", async (t) => {
 		await rm(folder, { recursive: true, force: true });
 	});
 	const person = await owner(server, context);
-	const { workspace, computer, provider } = await server.host.root(async (ctx) => {
+	const { pi, workspace, computer, provider } = await server.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const pi = await things.pi({}, ctx);
 		const by = { kind: "person", person: person.person } as const;
@@ -45,6 +45,7 @@ it("has the small model that looks ahead in a session just made", async (t) => {
 		);
 		const args = { workspace: made.workspace, name: "Mac", input: {}, by };
 		return {
+			pi,
 			workspace: made.workspace,
 			provider,
 			computer: (await makeThing(things, ComputerKind, args, ctx)).thing,
@@ -106,4 +107,37 @@ it("has the small model that looks ahead in a session just made", async (t) => {
 				.join("\n"),
 		),
 	);
+
+	await waitFor(async () => ((await times(/ done /g)) === 2 ? true : undefined));
+	// An account that refuses: said on the Deck at once, not waited for, and never passed off as done.
+	const broke = await testModelProvider(
+		server,
+		{ workspace: pi, by: person, name: "Beacon", script: ["\u0001calls insufficient_balance"] },
+		context,
+	);
+	mac.say({ type: "live", on: false });
+	await waitFor(async () => ((await times(/live session ended/g)) === 2 ? true : undefined));
+	await as(async (ctx) =>
+		(await openThing(workspace, computer, ctx)).setModel!(
+			{ model: { provider: broke, model: "faux-1" as never, thinking: "off" } },
+			ctx,
+		),
+	);
+	const [done, out] = [await times(/ done /g), await times(/ sent/g)];
+	const began = Date.now();
+	mac.say({ type: "live", on: true });
+	const told = await mac.until(({ text }) => /Beacon is out of credit/.test(text ?? ""));
+	assert.equal(told.mood, "problem");
+	assert.ok(Date.now() - began < 8_000, `${Date.now() - began} ms`);
+	mac.told.length = 0;
+	mac.say({ type: "said", text: "scroll down once more" });
+	await mac.until(({ text }) => /Beacon is out of credit/.test(text ?? ""));
+	assert.equal(await times(/ sent/g), out, "nothing went to an account that refuses");
+	assert.equal(await times(/ done /g), done);
+	assert.ok((await times(/the model refused: insufficient_balance/g)) >= 1, await events());
+	// Another model chosen: the same live session goes on with it.
+	await choose("faux-1");
+	mac.say({ type: "said", text: "and scroll up" });
+	await waitFor(async () => ((await times(/ sent/g)) > out ? true : undefined));
+	await waitFor(async () => ((await times(/ done /g)) > done ? true : undefined));
 });

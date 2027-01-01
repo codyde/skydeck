@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.28.0]
+
+- **A model that refuses says so at once.** When your account is out of credit, signed out or too busy, the Deck tells you which one and what to do. Before, a live session waited 15 seconds and then looked as if it hung. Nothing you say goes to another model instead, and once you choose another, the same live session goes on.
+- **Saying an app's name no longer opens it by itself.** "Check my Lighthouse boxes" or "what runs on Lighthouse" opens nothing; "open Lighthouse" and "in Lighthouse, find …" still do, while you speak.
+
 ## [0.27.0]
 
 - **Skydeck's settings are where you look for them:** the gear beside Skydeck in the sidebar, ⌘K, your own settings under "Your preferences", Pi's Settings, and the Skydeck page. All open the same place, over the page you are on.

@@ -79,6 +79,7 @@ import { LIGHT_TEXT } from "./pace.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { forgets, replaces, saysOutright } from "./preferences.ts";
 import { firstLine, lastRecap } from "./recaps.ts";
+import { type Failure, refusalOf } from "./refusals.ts";
 import { appSaid, mayOpen, scoutAsk, scoutStep, siteSaid } from "./scout.ts";
 import { isHost, runOn } from "./ssh.ts";
 import { isStandIn, standIn, titleAsk } from "./titles.ts";
@@ -147,6 +148,8 @@ const FRESH =
 const SEND_MS = 90_000;
 const GET_READY =
 	"Getting ready: there is nothing to do yet, so use no tools and answer only “…”. What the user says comes next.";
+/** How long they pause after an app's name until it is all they meant to say of it. */
+const PAUSE_MS = 450;
 /** How long a person's first words wait at most for a model to get ready. */
 const WARM_MS = 15_000;
 /** How long nothing new on the Deck is no worry yet. */
@@ -450,12 +453,25 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				(await ctx.get(SessionControl, { session: target.session })).answer({ ...at(target), entries: 10 }, ctx),
 			);
 		const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+		/** Why `target`'s newest run ended without an answer, if it did. */
+		const failureAt = ({ session, conversation }: Target) =>
+			asServer(async (ctx) =>
+				(await ctx.get(Lookout, { session })).failure(conversation === undefined ? {} : { conversation }, ctx),
+			);
+		/** Tells them their model refused; one that will again isn't asked until they did something about it. */
+		const refuse = (failure: Failure, mine: Aside | undefined): void => {
+			const { text: words, stays } = refusalOf(failure, mine?.provider ?? "");
+			log(`the model refused: ${codeOf(new Error(failure.detail || failure.reason))}`);
+			if (mine !== undefined) mine.refusal = words;
+			if (mine !== undefined && stays) mine.refused = true;
+			tell({ type: "status", mood: "problem", text: words, for: 15 });
+		};
 
 		/** Each conversation's follow under way: a new one ends it. */
 		const follows = new Map<string, { readonly target: Target }>();
 		/** Counts the stops: what was on its way at one is dropped. */
 		let stops = 0;
-		const follow = async (target: Target, spoken: boolean, stay = live) => {
+		const follow = async (target: Target, spoken: boolean, stay = live, before?: string) => {
 			const { session } = target;
 			// The live session's own follow covers what its agent does on the Mac.
 			if (
@@ -471,6 +487,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				let worked = false;
 				let asked = false;
 				const started = Date.now();
+				// One from before isn't this run's.
+				const old = before ?? (await failureAt(target).catch(() => null))?.id;
 				while (!ended && follows.get(key) === mine) {
 					await wait(FOLLOW_MS);
 					const { state, answers } = await stateOf(target);
@@ -488,6 +506,17 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					}
 					// The newest answer since: a quick run may end between two reads, never seen at work.
 					const answer = answers.filter((each) => each.at >= started - 250).at(-1);
+					if (state !== "working" && answer === undefined) {
+						const failure = await failureAt(target).catch(() => null);
+						if (follows.get(key) !== mine) return;
+						if (failure !== null && failure.id !== old) {
+							if (direction !== undefined) log(`failed ${since(direction.at)} after they finished`);
+							direction = undefined;
+							hud.ended();
+							refuse(failure, target.conversation === undefined ? undefined : aside);
+							return;
+						}
+					}
 					if (state !== "working" && (worked || answer !== undefined || Date.now() - started > 8_000)) {
 						if (follows.get(key) !== mine) return;
 						// The answer is Pi's to show: the Deck goes, and Pi comes forward again. Not over something the agent
@@ -509,6 +538,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 							);
 							continue;
 						}
+						if (answer !== undefined && aside !== undefined && aside.conversation === target.conversation)
+							aside.answered = true;
 						if (asked && worked) log("agent: went on after it stopped without a word");
 						if (direction !== undefined) log(`done ${since(direction.at)} after they finished`);
 						direction = undefined;
@@ -560,8 +591,14 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			warming?: Promise<void>;
 			/** Whether its model reads slowly, as measured before. */
 			slow?: boolean;
-			/** Its chosen model isn't offered: nothing said goes to any other. */
+			/** Its model isn't offered, or refuses: nothing said goes to any other. */
 			refused?: boolean;
+			/** Whether its model answered them at least once. */
+			answered?: boolean;
+			/** What they were told of its last refusal. */
+			refusal?: string;
+			/** What the account its model is asked through is called. */
+			provider?: string;
 		};
 		let aside: Aside | undefined;
 		/** Conversations whose summary is being written: no stop is meant for that. */
@@ -579,7 +616,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 		 * Readies a model a person chose before they have said their first words. One that reads slowly reads its
 		 * instructions now, by a turn of its own; what comes after goes on from there.
 		 */
-		const warmUp = async (session: SessionId, conversation: ConversationKey, choice: ModelChoice) => {
+		const warmUp = async (mine: Aside, session: SessionId, conversation: ConversationKey, choice: ModelChoice) => {
 			const began = Date.now();
 			const key = `${choice.provider}/${choice.model}`;
 			const before = paces()[key];
@@ -604,7 +641,10 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				while (!ended && Date.now() - began < WARM_MS) {
 					await wait(150);
 					const { state, answers } = await stateOf(target);
-					if (state !== "working" && answers.some((each) => each.at >= began)) break;
+					if (state === "working") continue;
+					if (answers.some((each) => each.at >= began)) break;
+					const failure = await failureAt(target).catch(() => null);
+					if (failure !== null) return refuse(failure, mine);
 				}
 			}
 			log(`live model ready after ${since(began)}`);
@@ -647,16 +687,17 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 							? null
 							: await until((await ctx.get(Work, { computer })).model, () => true, ctx);
 					const lookout = await ctx.get(Lookout, { session });
-					const { conversation, model } = await lookout.openAside(
+					const { conversation, model, provider } = await lookout.openAside(
 						{ name, about: about.slice(0, 6_000), ...(choice === null ? {} : { choice }) },
 						ctx,
 					);
 					log(
 						`live model: ${model === null ? "the session's own" : `${model.model}, ${model.thinking}`}${choice === null ? " (automatic)" : ""}`,
 					);
+					mine.provider = provider;
 					if (choice !== null) {
 						mine.slow = paces()[`${choice.provider}/${choice.model}`] === true;
-						mine.warming = warmUp(session, conversation, choice).catch((error: unknown) =>
+						mine.warming = warmUp(mine, session, conversation, choice).catch((error: unknown) =>
 							log(`live model not warmed: ${codeOf(error)}`),
 						);
 					}
@@ -674,6 +715,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					log(`live conversation not opened: ${why(error)}`);
 					if (why(error).includes(NOT_OFFERED)) {
 						mine.refused = true;
+						mine.refusal = MODEL_GONE;
 						tell({ type: "status", mood: "problem", text: MODEL_GONE, for: 12 });
 					}
 					return undefined;
@@ -716,7 +758,10 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60_000));
 			try {
 				let summary = "";
-				if (directions > 0) {
+				// A model that refuses writes no summary either: what it did before is in the conversation, and nothing is nothing.
+				if (mine.refused === true)
+					summary = mine.answered === true ? `- It stopped partway: ${mine.refusal ?? MODEL_GONE}` : "";
+				else if (directions > 0) {
 					await quiet(target, 0, WORK_MS);
 					if (ended) return; // the next start goes on from what is kept
 					summing.add(conversation);
@@ -744,8 +789,9 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 						(await ctx.get(Work, { computer: value.computer })).addRecap(recap, ctx),
 					).catch((error: unknown) => log(`recap not listed: ${why(error)}`));
 				}
-				log(directions > 0 ? "live summary in the chat" : "live conversation closed, nothing said");
-				rmSync(paths().aside, { force: true });
+				log(summary !== "" ? "live summary in the chat" : "live conversation closed, nothing said");
+				// Another may have begun meanwhile, and be what is kept now.
+				if (aside === undefined) rmSync(paths().aside, { force: true });
 			} catch (error) {
 				log(`live summary failed: ${why(error)}`);
 			} finally {
@@ -917,8 +963,16 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 		const ahead = async (mine: Speech, now: Voice): Promise<void> => {
 			// Not before the window in front was read (`begin`).
 			while (!mine.over && !busy() && mine.apps.length > 0) {
-				const app = appSaid(mine.words, mine.apps);
+				const heard = appSaid(mine.words, mine.apps);
+				if (heard !== undefined && !heard.sure && !mine.opened.has(heard.name)) {
+					// "Open Lighthouse" may go on to "boxes": opened once they pause there.
+					const so = mine.words;
+					await wait(PAUSE_MS);
+					if (mine.words !== so) continue;
+				}
+				const app = heard?.name;
 				if (app !== undefined && !mine.opened.has(app)) {
+					if (mine.over || busy()) return;
 					mine.opened.add(app);
 					mine.ahead = await acting(mine, () =>
 						asServer(async (ctx) => (await ctx.get(Work, { computer: now.computer })).glance({ app }, ctx)),
@@ -1023,6 +1077,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					() => undefined,
 				);
 			if (directed) {
+				// Refused before: they may have chosen another meanwhile, or paid.
+				if (aside?.refused === true) endAside();
 				aside ??= openAside(sessionFor(now));
 				aside.directions += 1;
 				if (aside.said.length < 60) aside.said.push(words.slice(0, 300));
@@ -1032,13 +1088,13 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			try {
 				const opened = await settle();
 				const conversation = await mine?.opening;
+				await mine?.warming;
 				if (mine?.refused === true) {
-					// Asked for again at their next words: they may have chosen another meanwhile.
-					if (aside === mine) aside = undefined;
-					tell({ type: "status", mood: "problem", text: MODEL_GONE, for: 12 });
+					// Asked for again at their next words.
+					tell({ type: "status", mood: "problem", text: mine.refusal ?? MODEL_GONE, for: 15 });
+					direction = undefined;
 					return;
 				}
-				await mine?.warming;
 				if (mine?.conversation !== undefined) keepAside(mine);
 				// Stopped while it was on its way: not said any more.
 				if (stops !== before) return;
@@ -1047,6 +1103,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					...(conversation === undefined ? {} : { conversation }),
 				};
 				const session = target.session;
+				const old = (await failureAt(target).catch(() => null))?.id ?? "";
 				await asServer(async (ctx) => {
 					// Asked at each send: the person may have lost the session since they turned voice on.
 					if (!(await maySend(session, now.person, ctx)))
@@ -1068,7 +1125,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				// At once by its first words, so it never stands there as a time.
 				if (thread?.session === session && thread.name === "") void entitle(session, [words], "");
 				if (!directed && now.space !== undefined) show.set({ session, count: show.value.count + 1 });
-				void follow(target, true, directed);
+				void follow(target, true, directed, old);
 			} catch (error) {
 				log(`not sent: ${why(error)}`);
 				tell({

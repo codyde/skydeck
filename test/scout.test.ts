@@ -19,8 +19,15 @@ it("hears an app as soon as it is named after a verb, however it is spelled", ()
 		["open visual studio code", "Visual Studio Code"],
 		["open notes, no wait, open calculator", "Calculator"],
 	] as const) {
-		assert.equal(appSaid(said, APPS), app, said);
+		assert.equal(appSaid(said, APPS)?.name, app, said);
 	}
+});
+
+it("waits for the rest where the next word may make it another thing", () => {
+	assert.deepEqual(appSaid("open lighthouse", APPS), { name: "Lighthouse", sure: false });
+	assert.deepEqual(appSaid("open lighthouse and", APPS), { name: "Lighthouse", sure: true });
+	assert.deepEqual(appSaid("check lighthouse, then", APPS), { name: "Lighthouse", sure: true });
+	assert.equal(appSaid("check lighthouse", APPS), undefined);
 });
 
 it("opens nothing for an app only mentioned, half named, or refused", () => {
@@ -31,6 +38,16 @@ it("opens nothing for an app only mentioned, half named, or refused", () => {
 		"don't open messages",
 		"do not go to Chrome",
 		"never look at my notes",
+		// Something of that name, not the app.
+		"check my lighthouse boxes",
+		"open the lighthouse repo on github",
+		"look at the Lighthouse pull requests",
+		"how many boxes do I have in lighthouse",
+		"see what is running on lighthouse",
+		"what does lighthouse cost",
+		"go to lighthouse.run",
+		"open lighthouse's website",
+		"show me the messages",
 	]) {
 		assert.equal(appSaid(said, APPS), undefined, said);
 	}

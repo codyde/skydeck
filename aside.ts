@@ -14,6 +14,7 @@ import type { KnownSettings, OpenHarness, SessionSettings } from "@earendil-work
 import { LiveBriefing, LiveSummary } from "./contract.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { LAST_SESSION } from "./recaps.ts";
+import type { Failure } from "./refusals.ts";
 
 /** All it has: what isn't done in an app goes to the main chat (`computer_pass_on`). */
 const TOOLS = [
@@ -168,6 +169,21 @@ export const recent = async ({ open, settings }: Beginning, context: Context): P
 	await open.ready(context);
 	return recently(open, conversationId(known(settings.value).main), context);
 };
+
+/** Why the newest run of a conversation ended without an answer; null: it did answer, or a person stopped it. */
+export async function failureOf(
+	{ open, settings }: Beginning,
+	conversation: ConversationKey | undefined,
+	context: Context,
+): Promise<Failure | null> {
+	await open.ready(context);
+	const id = conversationId(conversation ?? known(settings.value).main);
+	return open.durable.commit(async (tx) => {
+		const failure = (await tx.doc(LiveDoc, id)).runFailure;
+		if (failure === undefined || failure.reason === "aborted" || failure.reason === "reset") return null;
+		return { id: String(failure.taskId), reason: failure.reason, detail: (failure.detail ?? "").slice(0, 1_000) };
+	}, context);
+}
 
 /** Puts a summary in the main chat, waking nobody; `session`: where its conversation is, when elsewhere. */
 export async function placeSummary(

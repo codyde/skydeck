@@ -63,7 +63,12 @@ export function openable(elements: Elements, window: Box | undefined): ReadonlyM
 }
 
 const squeeze = (text: string) => text.toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, "");
-const VERB = /\b(?:open|launch|pull|bring|show|switch|go|jump|head|check|look|see|in|on|using)\b/gi;
+/** Words that ask for an app itself: its name after them is enough. */
+const OPEN = /\b(?:open|launch|pull up|bring up|switch|start up|fire up)\b/gi;
+/** Words that may: what comes after the name has to say so, as "look at my Lighthouse boxes" means the boxes. */
+const SHOW = /\b(?:show|go|jump|head|check|look)\b/gi;
+/** At the start of what they ask, where it is to be done: "in Notes, find …". Later on it is only said of something. */
+const WHERE = /(?:^|[.,;?!]\s*|\b(?:and|then|now|so|ok(?:ay)?|please|um|uh|hey)\s+)(?:in|on|using)\b/gi;
 const FILLER = new Set([
 	"up",
 	"me",
@@ -83,8 +88,15 @@ const FILLER = new Set([
 ]);
 const NOT = /\b(?:don.?t|do not|not|never|without|instead of|stop)\W+(?:\w+\W+){0,2}$/i;
 
+/** What may follow an app's name when the app is meant; anything else makes it the name of something of that name. */
+const AFTER =
+	/^(?:app|application|desktop|window|program|and|then|for|to|from|so|please|now|again|first|real|quick(?:ly)?|next|but|or|because|if|when|where|while|with|in|on|at|is|i|i'm|im|i'd|we|you|can|could|would|let|let's|lets|it|there|here|the|my|a|an|go|find|look|click|show|open|scroll|search|check|see|read|tell|play|type|bring|take|start|make|create|press|select|no|wait|um|uh|ok|okay)$/i;
+
+/** An app the words say to open; `sure`: no word to come can make it another thing. */
+export type AppSaid = { readonly name: string; readonly sure: boolean };
+
 /** The app the words last say to open or look in, of `apps`' names; undefined: none yet. */
-export function appSaid(said: string, apps: readonly string[]): string | undefined {
+export function appSaid(said: string, apps: readonly string[]): AppSaid | undefined {
 	const names = new Map<string, string>();
 	for (const name of apps) {
 		names.set(squeeze(name), name);
@@ -92,24 +104,38 @@ export function appSaid(said: string, apps: readonly string[]): string | undefin
 		const short = /^(?:Google|Microsoft|Adobe|Apple) (.+)$/.exec(name)?.[1];
 		if (short !== undefined && !names.has(squeeze(short))) names.set(squeeze(short), name);
 	}
-	let last: string | undefined;
-	for (const verb of said.matchAll(VERB)) {
-		if (NOT.test(said.slice(0, verb.index))) continue;
-		const after = said
-			.slice(verb.index + verb[0].length)
-			.split(/\s+/)
-			.filter((each) => each !== "");
-		let from = 0;
-		while (from < after.length && FILLER.has(squeeze(after[from]!))) from += 1;
-		// The longest name first: "Visual Studio Code" before "Visual Studio".
-		for (let count = Math.min(4, after.length - from); count > 0; count -= 1) {
-			const name = names.get(squeeze(after.slice(from, from + count).join("")));
-			if (name === undefined) continue;
-			last = name;
-			break;
+	let last: (AppSaid & { readonly at: number }) | undefined;
+	for (const [words, whole] of [
+		[OPEN, true],
+		[SHOW, false],
+		[WHERE, true],
+	] as const) {
+		for (const verb of said.matchAll(words)) {
+			if (NOT.test(said.slice(0, verb.index))) continue;
+			const after = said
+				.slice(verb.index + verb[0].length)
+				.split(/\s+/)
+				.filter((each) => each !== "");
+			let from = 0;
+			while (from < after.length && FILLER.has(squeeze(after[from]!))) from += 1;
+			// The longest name first: "Visual Studio Code" before "Visual Studio".
+			for (let count = Math.min(4, after.length - from); count > 0; count -= 1) {
+				const spoken = after.slice(from, from + count);
+				const name = names.get(squeeze(spoken.join("")));
+				if (name === undefined) continue;
+				const next = after[from + count];
+				// A name that ends its clause is the whole of it; a name with an ending ("lighthouse.run") is a site's.
+				const ends = /[,;:!?.]$/.test(spoken.at(-1) ?? "");
+				if (/['’]s$/i.test(spoken.at(-1) ?? "")) break;
+				if (next !== undefined && !ends && !AFTER.test(next.replaceAll(/[^\p{L}'’]/gu, "").replace("’", "'")))
+					break;
+				const sure = next !== undefined || ends;
+				if ((whole || sure) && (last === undefined || verb.index >= last.at)) last = { name, sure, at: verb.index };
+				break;
+			}
 		}
 	}
-	return last;
+	return last === undefined ? undefined : { name: last.name, sure: last.sure };
 }
 
 /** What they ask now does something: opening something ahead would only be in the way. */

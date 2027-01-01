@@ -15,7 +15,7 @@ import {
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { defineExtension, defineTask, ROOT_CONVERSATION_ID } from "@earendil-works/pi-roam/v1/worker";
 import { SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
-import { Beside, closeAside, mainModel, openAside, placeSummary, recent } from "./aside.ts";
+import { Beside, closeAside, failureOf, mainModel, openAside, placeSummary, recent } from "./aside.ts";
 import { DIRECTED, pick, SCOUTS } from "./choices.ts";
 import { Lookout, NOT_OFFERED } from "./lookout-contract.ts";
 import { KeptModels } from "./models-kept.ts";
@@ -166,7 +166,9 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 						},
 						ctx,
 					);
-					return { conversation, model: directed ?? main ?? null };
+					const model = directed ?? main ?? null;
+					const its = (rows ?? []).find(({ provider }) => provider === model?.provider);
+					return { conversation, model, provider: its?.name ?? "" };
 				},
 				pace: async ({ choice, slow }, ctx) => {
 					if (slow !== undefined) {
@@ -189,6 +191,7 @@ export function serveLookout(host: FacetHost<PiRoamPrincipal>): void {
 					setSlow(choice, found);
 					return found;
 				},
+				failure: async ({ conversation }, ctx) => failureOf(beginning(), conversation, ctx),
 				recent: async (ctx) => recent(beginning(), ctx),
 				tell: async (summed, ctx) => {
 					await placeSummary(beginning(), summed, ctx);
