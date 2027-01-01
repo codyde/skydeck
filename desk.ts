@@ -44,6 +44,7 @@ import {
 	says,
 	text,
 } from "./screen.ts";
+import { inSight, type Placed } from "./sight.ts";
 
 /** What a desk reads and writes outside itself. */
 export type DeskParts = {
@@ -258,9 +259,9 @@ export class Desk {
 		});
 	}
 
-	#ahead(seen: Seen, tree: string): Ahead {
+	async #ahead(seen: Seen, tree: string): Promise<Ahead> {
 		this.#keep(seen);
-		const words = lean(readable(tree, seen.elements, seen.frame));
+		const words = `${await this.#beside(seen)}${lean(readable(tree, seen.elements, seen.frame))}`;
 		return {
 			view: seen.view,
 			app: seen.app.name,
@@ -562,7 +563,7 @@ export class Desk {
 		if (this.#doubted.has(app.bundle) || !onlyNamed(this.#said, app.name)) return app;
 		this.#doubted.add(app.bundle);
 		throw new Refused(
-			`They didn't ask for the app ${app.name}: they said “${this.#said.slice(0, 300)}”, where ${app.name} is part of a name. Look for it in ${front.name}, which they have in front, or where such a thing lives. If it can only be in the app ${app.name}, do this again.`,
+			`They didn't ask for the app ${app.name}: they said “${this.#said.slice(0, 300)}”, where ${app.name} is part of a name. Look where such a thing lives: in ${front.name}, which they have in front, another window in sight, or a site. If it can only be in the app ${app.name}, do this again.`,
 		);
 	}
 
@@ -845,10 +846,52 @@ export class Desk {
 		return this.#look(read, words, mark, !same);
 	}
 
+	/** Each process's app, as the driver last listed them. */
+	#whose = new Map<number, App>();
+
+	/** A line on the other windows they see, before a window's own text; `""`: none, or not to be told. */
+	async #beside(seen: Seen): Promise<string> {
+		// Another computer's has its own ways; and it is a help, never worth a failure.
+		if (this.#parts.driver.windows !== undefined) return "";
+		try {
+			const { structured } = await this.#call("list_windows", {});
+			const shown = rows(structured.windows).filter((each) => each.layer === 0 && each.is_on_screen === true);
+			if (shown.some(({ pid }) => !this.#whose.has(number(pid)))) {
+				const { structured: listed } = await this.#call("list_apps", {});
+				this.#whose = new Map(
+					rows(listed.apps).map((each) => [
+						number(each.pid),
+						{ bundle: text(each.bundle_id), name: text(each.name) },
+					]),
+				);
+			}
+			const { apps, full, steer } = this.#parts.settings();
+			const placed = shown.flatMap((each): Placed[] => {
+				const bounds = each.bounds as Record<string, unknown> | undefined;
+				if (bounds === undefined) return [];
+				const whose = this.#whose.get(number(each.pid));
+				const app = whose?.name || text(each.app_name);
+				// What a window is called is theirs to show: of an app the agent may not use, only that it is there.
+				const told =
+					whose !== undefined &&
+					!neverAllowed(whose.bundle, steer) &&
+					(full || isPi(whose.bundle) || apps.some(({ bundle }) => bundle === whose.bundle));
+				const box = { x: number(bounds.x), y: number(bounds.y), w: number(bounds.width), h: number(bounds.height) };
+				return [
+					{ id: number(each.window_id), app, title: told ? text(each.title) : "", box, z: number(each.z_index) },
+				];
+			});
+			const line = inSight(placed, seen.window.id);
+			return line === "" ? "" : `${line}\n`;
+		} catch {
+			return "";
+		}
+	}
+
 	async #whole(read: Read, mark: Shot["mark"]): Promise<Look> {
 		const pictured = read.image === undefined ? await this.#read(read.seen.app, true) : read;
 		const { seen, raw } = pictured;
-		const all = lean(readable(text(raw.tree_markdown), seen.elements, seen.frame));
+		const all = `${await this.#beside(seen)}${lean(readable(text(raw.tree_markdown), seen.elements, seen.frame))}`;
 		const words = all.length > TEXT_MAX ? `${all.slice(0, TEXT_MAX)}\n… cut: use the picture for the rest` : all;
 		return this.#look(pictured, words, mark, true);
 	}
