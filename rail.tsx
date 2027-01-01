@@ -10,6 +10,7 @@ import {
 	KeyboardArrowDownIcon,
 	MonitoringIcon,
 	plugin,
+	SettingsIcon,
 	useAction,
 	useHeld,
 	useLinks,
@@ -29,6 +30,7 @@ import { ComputerKind, HomeView, Space, VoicePage } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import styles from "./rail.module.css";
+import { openSettings } from "./settings.tsx";
 import { InGroup, SpaceIcon } from "./space-icon.tsx";
 
 /** How many sessions show; the folder's page has them all. */
@@ -172,13 +174,42 @@ function Group({
 	};
 	return (
 		<nav aria-label="Skydeck" className={styles.group} data-skydeck-rail={open ? "open" : "folded"}>
-			<button aria-expanded={open} className={styles.row} onClick={() => unfold(!open)} type="button">
-				<span className={styles.lead}>
-					<SpaceIcon />
-				</span>
-				<span className={styles.name}>Skydeck</span>
-				<span className={styles.lead}>{open ? <KeyboardArrowDownIcon /> : <ChevronRightIcon />}</span>
-			</button>
+			<div className={`${styles.row} ${styles.head}`}>
+				<button
+					className={styles.title}
+					data-skydeck-rail-home
+					onClick={() => {
+						if (!open) unfold(true);
+						links.open({ kind: "workspace", workspace });
+					}}
+					type="button"
+				>
+					<span className={styles.lead}>
+						<SpaceIcon />
+					</span>
+					<span className={styles.name}>Skydeck</span>
+				</button>
+				<button
+					aria-label={t("settingsOpen")}
+					className={`${styles.tool} ${styles.gear}`}
+					data-skydeck-rail-settings
+					onClick={openSettings}
+					title={t("settingsOpen")}
+					type="button"
+				>
+					<SettingsIcon />
+				</button>
+				<button
+					aria-expanded={open}
+					aria-label={t(open ? "railUnfold" : "railFold")}
+					className={styles.tool}
+					data-skydeck-rail-fold
+					onClick={() => unfold(!open)}
+					type="button"
+				>
+					{open ? <KeyboardArrowDownIcon /> : <ChevronRightIcon />}
+				</button>
+			</div>
 			<button
 				className={`${styles.row} ${styles.under} ${live ? styles.live : ""}`}
 				data-skydeck-rail-live={live ? "on" : ""}

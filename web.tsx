@@ -4,6 +4,9 @@ import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ComputerIcon,
+	command,
+	PiSettings,
+	pageHold,
 	Recommended,
 	requestForm,
 	thingPage,
@@ -11,6 +14,7 @@ import {
 	workspaceView,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
+import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
 import { composerPart, entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { COMPUTER_READ, ComputerScreen, SpokenBody } from "./computer-view.tsx";
 import {
@@ -30,7 +34,8 @@ import { LiveBriefingLine, LiveSummaryCard } from "./live-card.tsx";
 import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { SKYDECK_SECTION } from "./rail.tsx";
-import { ProjectIcon, SpaceIcon } from "./space-icon.tsx";
+import { CommandsHold, GoLiveNow, OpenSettings, SECTION, SettingsRow, SkydeckSettings } from "./settings.tsx";
+import { ProjectIcon, SkydeckIcon, SpaceIcon } from "./space-icon.tsx";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, ComputerKind, {
@@ -60,6 +65,17 @@ export default defineFacet((_host, self) => {
 		{ place: Pi, kinds: [Space] },
 		{ place: SessionWorkspace, kinds: [ComputerKind] },
 	]);
+	preferenceSection(self, {
+		name: SECTION,
+		title: messages.message("settingsTitle"),
+		icon: SkydeckIcon,
+		component: SkydeckSettings,
+	});
+	self.contribute(PiSettings, [
+		{ slot: "this-pi", part: skydeckPlugin.id("settings"), order: 40, component: SettingsRow },
+	]);
+	for (const each of [OpenSettings, GoLiveNow]) command(self, each);
+	pageHold(self, CommandsHold);
 	// What was said on the Mac, as the person's message.
 	composerPart(self, { slot: "controls", part: skydeckPlugin.id("go-live"), component: GoLive });
 	entryRenderer(self, Spoken, SpokenBody);

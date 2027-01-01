@@ -59,7 +59,14 @@ Chats inside your **Skydeck** space can. They share its allowed apps. Other chat
 
 ## What it may do
 
-These are in **Computer settings**, at the bottom of the Skydeck page:
+These are in **Skydeck settings**. Open them any of these ways:
+
+- the gear beside **Skydeck** in the sidebar
+- **⌘K**, then type "Skydeck settings"
+- your own settings, under **Your preferences**
+- **Settings** on the Skydeck page
+
+What you can set:
 
 - **Allowed apps**: the apps it may see and use. The agent can ask you to add one.
 - **Ask me before**: risky steps (the default), every step, or nothing.
@@ -68,7 +75,7 @@ These are in **Computer settings**, at the bottom of the Skydeck page:
 
 ## Choose the model
 
-**Model for live sessions**, in **Computer settings**, sets the model that does the work. **Default model**, first in the list, is the fastest one it was tested with that you have connected.
+**Model for live sessions**, in **Skydeck settings**, sets the model that does the work. **Default model**, first in the list, is the fastest one it was tested with that you have connected.
 
 - Pick one that can see pictures. One that can't works from the names of the controls alone, and misses more.
 - **A model on your own computer** works too. Skydeck times how fast it reads, once, and keeps screens light for a slow one: it sees the picture only when it asks. The first words of a live session may wait a few seconds while it gets ready.
@@ -81,7 +88,7 @@ These are in **Computer settings**, at the bottom of the Skydeck page:
 
 Skydeck can work on a Linux desktop you reach over SSH, while you type in Pi on your Mac. For now that is Omarchy, or another desktop with Hyprland.
 
-1. In **Computer settings**, under **Another computer**, type what you type after `ssh`, such as `me@my-box`, and click **Add computer**. It gets a space of its own in the sidebar.
+1. In **Skydeck settings**, under **Another computer**, type what you type after `ssh`, such as `me@my-box`, and click **Add computer**. It gets a space of its own in the sidebar.
 2. Do what its page asks for. **Install** puts Cua Driver in your home folder there. The box also needs `wtype` and `wl-clipboard`, which Omarchy has.
 3. Click **Type a request**: "open Chromium and find the latest Omarchy release".
 
@@ -132,7 +139,7 @@ They can be `.woff2`, `.ttf` or `.otf` files of up to 400 KB each. Leave out any
 
 **Remove:**
 
-1. Turn off voice in **Computer settings**.
+1. Turn off voice in **Skydeck settings**.
 2. Open **Plugins**, open Skydeck, and choose **Remove**.
 3. Delete `~/Library/Application Support/Skydeck`.
 4. If nothing else uses Cua Driver, remove it with [Cua's instructions](https://github.com/trycua/cua).

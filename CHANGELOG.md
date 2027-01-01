@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0]
+
+- **Skydeck's settings are where you look for them:** the gear beside Skydeck in the sidebar, ⌘K, your own settings under "Your preferences", Pi's Settings, and the Skydeck page. All open the same place, over the page you are on.
+- A click on Skydeck in the sidebar opens its page; the arrow beside it folds its sessions.
+- ⌘K also has **Go live with Skydeck**.
+- **Shorter waits.** A wait ends once the window has answered and settled; the time the agent asks for is only the most it takes.
+
 ## [0.26.0]
 
 - Your own pointer is hidden while the agent's is at work. It is back as soon as you move the mouse, when Skydeck asks you something, and when the work is over.

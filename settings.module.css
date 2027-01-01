@@ -1,0 +1,31 @@
+/* Skydeck's section in the person's settings. */
+.section {
+	display: grid;
+	gap: 32px;
+	padding-block: 16px 24px;
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+.place {
+	display: grid;
+	gap: 16px;
+	min-inline-size: 0;
+}
+
+.place + .place {
+	padding-block-start: 32px;
+	border-block-start: 1px solid var(--sd-line);
+}
+
+.name {
+	margin: 0;
+	font-size: 18px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+.none {
+	margin: 0;
+	color: var(--sd-dim);
+}

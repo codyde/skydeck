@@ -104,12 +104,20 @@ const POLL_MS = 60;
 /** How long a step waits for the words it names to appear. */
 const FIND_MS = 4_000;
 const FIND_STILL_MS = 1_500;
-/** A wait up to this long is for a window to settle: over as soon as it has. */
+/** The longest one wait takes. */
+const WAIT_MAX_MS = 5_000;
+/** How long a window that answered a step must stand still before a wait for it is over. */
+const RESTED_MS = 450;
+/** A wait up to this long is only for a window to stand still, whether it answered or not. */
 const WAIT_SHORT_MS = 1_200;
+/** How long one that hasn't answered yet is given: a page may take a moment before anything of it shows. */
+const ANSWER_MS = 2_000;
+/** The same for a web page: not every browser says that one is on its way. */
+const PAGE_MS = 3_000;
 /** How long a window may stand still before what was waited for in it is given up on. */
 const STILL_MS = 6_000;
 /** How long a window without a change counts as quiet. */
-const QUIET_MS = 1_200;
+const QUIET_MS = 800;
 /** How long an app gets to open its first window: started cold it takes a few seconds. */
 const OPEN_MS = 8_000;
 /** And ahead of a person still speaking. */
@@ -405,19 +413,12 @@ export class Desk {
 							? args.steps.slice(index + 1)
 							: args.steps.slice(index + 1).filter(({ on }) => on === undefined),
 					);
-					if (step.do === "wait" && (step.ms ?? 500) <= WAIT_SHORT_MS && args.steps.length > 1) {
-						const settled = await this.#settled(await this.#again(now, base), 250, step.ms ?? 500);
-						now = settled.seen;
+					if (step.do === "wait") {
+						now = await this.#rested(now, base, Math.min(step.ms ?? 500, WAIT_MAX_MS), stopped);
 						dirty = false;
 						line(`${words}: done`);
 						trace();
-						continue;
-					}
-					if (step.do === "wait") {
-						for (const until = began + Math.min(step.ms ?? 500, 5_000); Date.now() < until; await pause(60))
-							if (this.#hurriedAt > began || stopped()) break;
-						line(`${words}: done`);
-						trace();
+						// What they just said may change what comes next.
 						if (this.#hurriedAt > began) break;
 						continue;
 					}
@@ -489,7 +490,7 @@ export class Desk {
 		}
 		if (isPi(app.bundle) && this.#parts.settings().steer !== true) {
 			throw new Refused(
-				"Pi is off limits until the person turns on “Steer Pi” in Computer settings, at the bottom of the Skydeck page.",
+				"Pi is off limits until the person turns on “Steer Pi” in Skydeck settings (the gear beside Skydeck in the sidebar).",
 			);
 		}
 		if (neverAllowed(app.bundle, this.#parts.settings().steer)) {
@@ -770,6 +771,29 @@ export class Desk {
 			const next = await this.#again(last.seen, base);
 			if (!alike(last, next)) since = Date.now();
 			last = next;
+		}
+	}
+
+	/**
+	 * The window once what was done to it has settled: changed since `before`, and still again. The agent says how long at
+	 * most; it can't know how long it takes, and guesses high.
+	 */
+	async #rested(before: Seen, base: Seen, most: number, stopped: () => boolean): Promise<Seen> {
+		const started = Date.now();
+		// A window on its way (a page that closes, one just opening) can't be read for a moment: that is no failure of a wait.
+		const read = (now: Seen) => this.#again(now, base).catch(() => undefined);
+		const patience = isBrowser(before.app.bundle) ? PAGE_MS : ANSWER_MS;
+		let seen = before;
+		let since = started;
+		for (;;) {
+			const next = await read(seen);
+			if (next === undefined || !showSame(seen, next.seen)) since = Date.now();
+			seen = next?.seen ?? seen;
+			const took = Date.now() - started;
+			if (took >= most || stopped() || this.#hurriedAt > started) return seen;
+			const answered = most <= WAIT_SHORT_MS || (!showSame(before, seen) && !isBusy(seen, before));
+			if (Date.now() - since >= RESTED_MS && (answered || took >= patience)) return seen;
+			await pause(Math.min(POLL_MS * 2, Math.max(0, most - took)));
 		}
 	}
 
@@ -1091,6 +1115,21 @@ const isShy = (step: Step, elements: readonly Element[]): boolean =>
 
 /** Whether two reads show the same: by what changed since one base, or by the whole text. */
 const alike = (a: Read, b: Read): boolean => showSame(a.seen, b.seen);
+
+/** A browser's own button while a page loads. */
+const LOADING = /^stop( loading( this page)?)?$/i;
+
+/** Whether it shows that it is loading: a page on its way, or something turning that didn't before. */
+const isBusy = (now: Seen, before: Seen): boolean => {
+	const turning = ({ elements }: Seen) =>
+		[...elements.values()].filter(({ role }) => role === "AXBusyIndicator" || role === "AXProgressIndicator").length;
+	const loads =
+		isBrowser(now.app.bundle) &&
+		[...now.elements.values()].some(
+			({ role, names }) => role === "AXButton" && names.some((each) => LOADING.test(each.trim())),
+		);
+	return loads || turning(now) > turning(before);
+};
 
 const showSame = (a: Seen, b: Seen): boolean => a.window.id === b.window.id && a.loose === b.loose && sum(a) === sum(b);
 

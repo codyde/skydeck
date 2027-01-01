@@ -54,13 +54,13 @@ The agent asks before it uses an app for the first time. Say yes, and watch it w
 | Stop everything | Press Esc twice, or click **Stop** |
 | Talk about the chat you have open | Click **Go live here** beside Send |
 | Tell it how you like things | Say "remember that…", or write it under **Preferences** on the Skydeck page |
-| Choose the apps it may use | **Allowed apps** in **Computer settings** |
-| Work on an Omarchy desktop over SSH | **Another computer** in **Computer settings** |
-| Let it use Pi's own window | **Steer Pi** in **Computer settings** |
-| Choose the model it uses live | **Model for live sessions** in **Computer settings** |
-| Choose when it asks you | **Ask me before** in **Computer settings** |
+| Choose the apps it may use | **Allowed apps** in **Skydeck settings** |
+| Work on an Omarchy desktop over SSH | **Another computer** in **Skydeck settings** |
+| Let it use Pi's own window | **Steer Pi** in **Skydeck settings** |
+| Choose the model it uses live | **Model for live sessions** in **Skydeck settings** |
+| Choose when it asks you | **Ask me before** in **Skydeck settings** |
 
-The Deck is the dark strip that hangs from the menu bar while Skydeck listens or works. **Computer settings** is at the bottom of the Skydeck page. There is more in the [guide](docs/guide.md): live sessions, a Computer for one chat only, and words it keeps hearing wrong.
+The Deck is the dark strip that hangs from the menu bar while Skydeck listens or works. Open **Skydeck settings** with the gear beside Skydeck in the sidebar, or from ⌘K. There is more in the [guide](docs/guide.md): live sessions, a Computer for one chat only, and words it keeps hearing wrong.
 
 ## Before you rely on it
 
