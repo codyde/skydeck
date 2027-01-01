@@ -13,6 +13,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 	private let hand = Hand()
 	private let rings = Rings()
 	private let pointer = Pointer()
+	private let own = Hidden()
 	private let talk = TalkKey()
 	private let escape = EscapeWatch()
 	private var status: NSStatusItem?
@@ -47,6 +48,9 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 	func applicationDidFinishLaunching(_ note: Notification) {
 		hand.watch()
+		own.watch()
+		// A question is answered with the mouse: theirs stays then.
+		pointer.onShown = { [weak self] shown in if shown, self?.ask == nil { self?.own.hide() } else { self?.own.show() } }
 		deck.model.stop = { [weak self] in self?.stop() }
 		deck.model.type = { [weak self] in self?.type() }
 		deck.model.send = { [weak self] in self?.sendTyped() }
@@ -73,7 +77,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		escape.onTwice = { [weak self] in self?.stop() }
 		menu()
 		outline.onSeen = { [weak self] seen in self?.pointer.cover(!seen) }
-		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.25.0"]) }
+		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.26.0"]) }
 		link.onClosed = { [weak self] in self?.quiet() }
 		link.onGone = { NSApp.terminate(nil) }
 		link.onMessage = { [weak self] in self?.told($0) }
@@ -417,6 +421,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 			rest()
 			if works { word = nil }
 			pointer.breathe(mood == .thinking || mood == .waiting)
+			if mood == .waiting { own.show() }
 			if !works { pointer.hide(after: 1.5) }
 			if mood == .done || mood == .problem, ears.listening {
 				let seconds = message["for"] as? Double ?? 5
@@ -448,6 +453,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 				id: id, title: message["title"] as? String ?? "", detail: message["detail"] as? String ?? "",
 				yes: message["yes"] as? String ?? "Allow", whole: message["whole"] as? Bool ?? false)
 			ask = (what, Date())
+			own.show()
 			nudged = .distantPast
 			if typing { closeTyping() }
 			rest()

@@ -145,8 +145,8 @@ export class Desk {
 	#onward: ReturnType<typeof setTimeout> | undefined;
 	/** Whether a click is on its way that the pointer has yet to show. */
 	#pressing = false;
-	/** Whether the driver draws its own pointer, and the run in which it was last told not to: one started anew does. */
-	#drivers = { enabled: true, turn: -1 };
+	/** Whether the driver draws a pointer of its own. */
+	#driverDraws = true;
 	/** What the agent typed last, and in which window, until it clicks or presses a key. */
 	#typed = { window: 0, text: "" };
 	/** The questions a person said yes to, each used once. */
@@ -899,9 +899,9 @@ export class Desk {
 	#cursor(): void {
 		if (this.#parts.elsewhere?.() === true) return;
 		const enabled = !this.#hud.glides;
-		const { turn } = this.#hud;
-		if (this.#drivers.enabled === enabled && (enabled || this.#drivers.turn === turn)) return;
-		this.#drivers = { enabled, turn };
+		// Said before every step, as it takes no time: the driver forgets it with a session that was quiet or ended.
+		if (enabled && this.#driverDraws) return;
+		this.#driverDraws = enabled;
 		// Before the step that follows, as the driver takes calls in their order. An older driver has no such call.
 		void this.#call("set_agent_cursor", { enabled }).catch(() => undefined);
 	}

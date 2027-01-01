@@ -16,6 +16,8 @@ final class Pointer: NSObject {
 	/// Whether the window it works in can be seen: macOS may still be on its way to another desktop.
 	private var covered = false
 	private var shown = false
+	/// Whether it is to be seen: the person's own gives way to it.
+	var onShown: (Bool) -> Void = { _ in }
 
 	override init() {
 		super.init()
@@ -103,6 +105,7 @@ final class Pointer: NSObject {
 	private func fade() {
 		let to: CGFloat = shown && !covered ? 1 : 0
 		if to > 0 { window.orderFrontRegardless() }
+		onShown(to > 0)
 		NSAnimationContext.runAnimationGroup { context in
 			context.duration = to > 0 ? 0.12 : 0.22
 			window.animator().alphaValue = to
