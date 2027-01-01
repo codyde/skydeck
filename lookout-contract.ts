@@ -29,7 +29,7 @@ const SUMMED = {
 export const NOT_OFFERED = "the chosen model isn't offered here";
 
 export const Lookout = skydeckPlugin.remote("lookout", {
-	version: 3,
+	version: 4,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -45,10 +45,16 @@ export const Lookout = skydeckPlugin.remote("lookout", {
 		/** Opens a live session's own conversation, named `name`, with the model the person chose; refused when it isn't offered. */
 		openAside: method(
 			obj({ name: str({ max: 100 }), about: str({ max: 6_000 }), choice: opt(ModelChoice) }),
-			obj({ conversation: ConversationKey, model: union([ModelChoice, nul()]) }),
+			/** `provider`: what the account its model is asked through is called. */
+			obj({ conversation: ConversationKey, model: union([ModelChoice, nul()]), provider: str() }),
 		),
 		/** Measures whether a model reads slowly (`pace.ts`), or is told what was measured before. */
 		pace: method(obj({ choice: ModelChoice, slow: opt(bool()) }), bool()),
+		/** Why the newest run of a conversation (the main one without) ended without an answer; null: it didn't, or was stopped. */
+		failure: method(
+			obj({ conversation: opt(ConversationKey) }),
+			union([obj({ id: str(), reason: str(), detail: str() }), nul()]),
+		),
 		/** What the main chat was about lately, for a live session held elsewhere. */
 		recent: method(undefined, str()),
 		/** Puts a live session's summary in the main chat, waking nobody. */
