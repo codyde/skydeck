@@ -70,3 +70,69 @@
 		min-block-size: var(--semantic-dimension-size-large);
 	}
 }
+
+/* Its name opens Skydeck's page; beside it, its settings and the fold. */
+.head {
+	grid-template-columns: minmax(0, 1fr) auto auto;
+	column-gap: 2px;
+	padding: 0 4px 0 0;
+}
+
+.title {
+	display: grid;
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr);
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-control-gap-large);
+	align-self: stretch;
+	min-inline-size: 0;
+	padding: 0 0 0 6px;
+	border: 0;
+	border-radius: inherit;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.tool {
+	display: inline-grid;
+	place-items: center;
+	inline-size: 24px;
+	block-size: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+}
+
+.tool:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-text-primary);
+}
+
+.title:focus-visible,
+.tool:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+/* A touch has no hover: it always shows there. */
+@media (hover: hover) {
+	.gear {
+		opacity: 0;
+	}
+
+	.head:hover .gear,
+	.head:focus-within .gear {
+		opacity: 1;
+	}
+}
+
+@media (width < 48rem) {
+	.tool {
+		inline-size: 36px;
+		block-size: 36px;
+	}
+}

@@ -48,7 +48,14 @@ export const messages = skydeckPlugin.messages({
 			names.length === 0
 				? "No apps allowed yet. It asks before it first uses one."
 				: `May use ${names.length <= 3 ? LIST.format(names) : `${LIST.format([...names.slice(0, 3), `${names.length - 3} more`])}`}.`,
-		homeSettings: "Computer settings",
+		homeSettings: "Settings",
+		settingsTitle: "Skydeck",
+		settingsOpen: "Skydeck settings",
+		settingsTerms: "Computer settings",
+		settingsNone: "Skydeck has no space yet. Choose New Skydeck from the ⋯ beside + New in the sidebar.",
+		commandGoLive: "Go live with Skydeck",
+		railFold: "Show sessions",
+		railUnfold: "Hide sessions",
 		today: "Today",
 		yesterday: "Yesterday",
 		earlier: "Earlier",

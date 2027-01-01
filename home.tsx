@@ -29,6 +29,7 @@ import { Preferences } from "./preferences.tsx";
 import { dayOf } from "./recaps.ts";
 import { RemoteNeeds } from "./remote-view.tsx";
 import { PERSONS_OWN } from "./risk.ts";
+import { openSettings } from "./settings.tsx";
 import { isStandIn } from "./titles.ts";
 
 const READ = [
@@ -90,7 +91,6 @@ function Deck({
 	const { t } = useMessages(messages);
 	const voice = useHeld(VoicePage, NOWHERE, VOICE);
 	const live = !elsewhere && voice.kind === "ready" && voice.held.data.live;
-	const settings = links.href({ kind: "thing", workspace, thing: computer });
 	return (
 		<div
 			className={`${frost.frost} ${styles.home} ${live ? styles.live : ""}`}
@@ -163,8 +163,8 @@ function Deck({
 						{t("remoteStopAsking")}
 					</Button>
 				)}
-				<a className={frost.button} href={settings}>
-					{t("homeSettings")}
+				<a className={frost.button} href={links.href({ kind: "thing", workspace, thing: computer })}>
+					{t("activity")}
 				</a>
 			</div>
 		</div>
@@ -257,6 +257,9 @@ function Head({
 						{t(host === "" ? "homeType" : "remoteType")}
 					</Button>
 				)}
+				<Button data-skydeck-home-settings hierarchy="tertiary" onClick={openSettings}>
+					{t("homeSettings")}
+				</Button>
 			</div>
 			<ErrorLine text={action.error} />
 		</header>

@@ -151,7 +151,7 @@ const GET_READY =
 const WARM_MS = 15_000;
 /** How long nothing new on the Deck is no worry yet. */
 const QUIET_LONG_MS = 5_000;
-const MODEL_GONE = "Your chosen model isn't available. Pick one in Computer settings.";
+const MODEL_GONE = "Your chosen model isn't available. Pick one in Skydeck settings.";
 const SENDS = /\b(?:send|share|pass|post|put|give|forward|drop|add|tell|message)\b/i;
 const CHATS_MAX = 500;
 const RECAPS_BEFORE = 20;

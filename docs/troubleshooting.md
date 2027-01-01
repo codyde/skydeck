@@ -28,7 +28,7 @@ It is in the **⋯** menu beside **+ New**, not under **+ New** itself. If it is
 
 **Turn on voice fails.** It downloads a small Mac app the first time, so check your connection. You can also [build it yourself](developing.md#the-mac-app).
 
-**⌃⌥Space does nothing.** Check that voice is on in **Computer settings**, and that no other app uses the same shortcut. Voice works on the Mac that Pi runs on, not on one you open Pi from.
+**⌃⌥Space does nothing.** Check that voice is on in **Skydeck settings**, and that no other app uses the same shortcut. Voice works on the Mac that Pi runs on, not on one you open Pi from.
 
 **It doesn't hear me.** In System Settings, under Privacy & Security, allow Skydeck for Microphone and for Speech Recognition. Check that the right microphone is chosen under Sound.
 

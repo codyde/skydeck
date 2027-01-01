@@ -138,7 +138,7 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 		`document.querySelector("[data-skydeck-home-session]").textContent.includes("Web failed on a missing DATABASE_URL")`,
 	);
 	if ((await page.browser.evaluate(`document.querySelector("[data-skydeck-rail]").dataset.skydeckRail`)) === "folded")
-		await page.browser.click("[data-skydeck-rail] button");
+		await page.browser.click("[data-skydeck-rail-fold]");
 	await page.browser.wait(`document.querySelectorAll("[data-skydeck-rail-session]").length === 3`);
 	await page.browser.wait(`document.querySelector("[data-skydeck-rail-logs]").textContent.includes("Session logs")`);
 	await new Promise((resolve) => setTimeout(resolve, 600));
@@ -185,6 +185,42 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	await shot("preferences-sure");
 	await page.browser.click("[data-skydeck-clear-sure]");
 	await prefers(0);
+	// The settings: from the sidebar over whatever page shows, as a section of the person's own, and from the command menu.
+	const settings = (shown: boolean) =>
+		page.browser.wait(
+			`(document.querySelector("[data-skydeck-settings] [data-skydeck-full]") !== null) === ${shown}`,
+		);
+	await page.browser.click("[data-skydeck-rail-settings]");
+	await settings(true);
+	await new Promise((resolve) => setTimeout(resolve, 600));
+	await shot("settings");
+	await page.browser.click("[data-skydeck-settings] [data-skydeck-full]");
+	await page.browser.wait(`document.querySelector('[data-skydeck-settings] [data-skydeck-full="on"]') !== null`);
+	await page.open(`/w/${pi}/${other}`);
+	await page.browser.wait('document.querySelector("[data-skydeck-rail-home]") !== null');
+	await settings(false);
+	await page.browser.evaluate(
+		`document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", metaKey: true, ctrlKey: false, bubbles: true }))`,
+	);
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	const search = '[role="dialog"] input';
+	await page.browser.type(search, "skydeck");
+	await page.browser.wait(
+		`["Skydeck settings", "Go live with Skydeck"].every((each) => document.querySelector('[role="dialog"]')?.textContent.includes(each))`,
+	);
+	await shot("menu");
+	await page.browser.escape();
+	await page.browser.wait(`document.querySelector('${search}') === null`);
+	await page.browser.click("[data-coding-pi-settings]");
+	const row = `[...document.querySelectorAll("button")].find((each) => each.textContent.trim() === "Skydeck settings")`;
+	await page.browser.wait(`${row} !== undefined`);
+	await shot("pi-settings");
+	await page.browser.evaluate(`${row}.click()`);
+	await settings(true);
+	await page.browser.escape();
+	await settings(false);
+	await page.browser.click("[data-skydeck-rail-home]");
+	await page.browser.wait('document.querySelector("[data-skydeck-home]") !== null');
 	// Typing starts a session here, in Pi's own composer, on this Mac.
 	await page.browser.click("[data-skydeck-home-type]");
 	await page.browser.wait(

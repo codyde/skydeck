@@ -439,3 +439,25 @@ it("clicks as the pointer lands, and sends it on to the next step's at once", as
 		hud.connect(undefined);
 	}
 });
+
+it("ends a long wait once the window has answered and settled, and never before it answered", async () => {
+	const waits = async (ms: number) => {
+		const started = Date.now();
+		const { report } = await desk.run({ app: "Notes", steps: [SAVE, { do: "wait", ms }] });
+		assert.match(report, /2\. wait.*: done/);
+		return Date.now() - started;
+	};
+	// It answers after a while: not taken for done before.
+	driver.onSend = () => {
+		setTimeout(() => {
+			driver.extra = [{ label: "Saved" }];
+		}, 900);
+	};
+	const answered = await waits(5_000);
+	assert.ok(answered > 1_300 && answered < 3_000, `${answered} ms`);
+	// It never does: still not waited for to the end.
+	driver.onSend = () => undefined;
+	const silent = await waits(5_000);
+	assert.ok(silent > 1_900 && silent < 3_200, `${silent} ms`);
+	assert.ok((await waits(400)) < 1_500);
+});

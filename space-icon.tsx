@@ -41,6 +41,9 @@ export function SpaceIcon() {
 	return useContext(InGroup) ? <PlainFolder /> : <Glyph />;
 }
 
+/** The same mark anywhere else. */
+export const SkydeckIcon = () => <Glyph />;
+
 function Glyph() {
 	const voice = useHeld(VoicePage, NOWHERE, LIVE);
 	const live = voice.kind === "ready" && voice.held.data.live;
