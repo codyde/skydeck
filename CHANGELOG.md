@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.26.0]
+
+- Your own pointer is hidden while the agent's is at work. It is back as soon as you move the mouse, when Skydeck asks you something, and when the work is over.
+- Only Skydeck's pointer shows: the driver's own, in another color, could come back after a quiet while.
+
 ## [0.25.0]
 
 - The agent has a pointer of its own on the Mac. It glides in one motion, bends toward the next button while the app still answers the last click, and clicks as it lands. Longer ways take a little longer. With Reduce motion on, it doesn't glide.
