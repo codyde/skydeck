@@ -78,7 +78,7 @@ export function vocabulary({
 const ALWAYS: readonly (readonly [RegExp, string])[] = [
 	[/\b(?:paske|paskey|pass key|passky)\b/gi, "passkey"],
 	[/\b(?:Op|Opes|Opis)\.? (?=\d)/g, "Opus "],
-	[/\b(?:pie|pi|pyro?) ?(?:rome|roam|rone)\b|\bpyrone\b/gi, "Pi Roam"],
+	[/\b(?:pie|pi|pyro?) ?(?:rome|roam|rone|room|worm)\b|\bpyrone\b/gi, "Pi Roam"],
 ];
 
 /** The person's own words, each with what is heard for it: `words.json` in Skydeck's folder. */
@@ -114,9 +114,16 @@ const asPattern = (heard: string) =>
 
 const squeeze = (text: string) => text.toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, "");
 
-/** What was heard, with what is known to come out wrong put right: `seen` are the names the window shows. */
-export function mended(heard: string, seen: readonly string[], own: OwnWords = {}): string {
+/** What was heard, with what is known to come out wrong put right: `seen` are the names the window shows, `pi`: it is Pi's. */
+export function mended(heard: string, seen: readonly string[], own: OwnWords = {}, pi = false): string {
 	let text = heard;
+	// "Roam" is heard as a word people know: put right where the two make a name the window shows ("Lighthouse-Roam"), and
+	// "my room" where the window is Pi's own.
+	const shown = new Set(seen.map(squeeze));
+	text = text.replaceAll(/([\p{L}\p{N}]+)[ -](?:worm|room|rome|rum|roam)\b/giu, (whole, before: string) =>
+		shown.has(squeeze(`${before}roam`)) ? `${before}-Roam` : whole,
+	);
+	if (pi) text = text.replaceAll(/\b(?:my|by|high|hi) (?:room|rome|roam|worm)\b/gi, "Pi Roam");
 	for (const [wrong, right] of ALWAYS) text = text.replaceAll(wrong, right);
 	for (const [right, wrongs] of Object.entries(own)) {
 		for (const wrong of wrongs)

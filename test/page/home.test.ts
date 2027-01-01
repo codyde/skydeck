@@ -211,6 +211,21 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	await shot("menu");
 	await page.browser.escape();
 	await page.browser.wait(`document.querySelector('${search}') === null`);
+	// The way the agent is told to Pi's plug-ins (`worker.ts`, STEER).
+	await page.browser.evaluate(
+		`document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", metaKey: true, ctrlKey: false, bubbles: true }))`,
+	);
+	await page.browser.wait(`document.querySelector('${search}') !== null`);
+	await page.browser.type(search, "Plugins");
+	await page.browser.wait(
+		`document.querySelector('[role="dialog"] [role="option"]')?.textContent.trim() === "Plugins"`,
+	);
+	await new Promise((resolve) => setTimeout(resolve, 400));
+	await page.browser.enter();
+	await page.browser.wait(`document.querySelectorAll('[role="switch"]').length > 3`);
+	await shot("plugins");
+	await page.open(`/w/${pi}/${other}`);
+	await page.browser.wait('document.querySelector("[data-coding-pi-settings]") !== null');
 	await page.browser.click("[data-coding-pi-settings]");
 	const row = `[...document.querySelectorAll("button")].find((each) => each.textContent.trim() === "Skydeck settings")`;
 	await page.browser.wait(`${row} !== undefined`);

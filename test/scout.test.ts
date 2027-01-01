@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { beforeEach, it } from "node:test";
 import type { App, Ask } from "../contract.ts";
 import { Desk } from "../desk.ts";
-import { appSaid, mayOpen, openable, scoutStep, siteSaid, withoutApp } from "../scout.ts";
+import { appSaid, mayOpen, onlyNamed, openable, scoutStep, siteSaid, withoutApp } from "../scout.ts";
 import { elementsAfter } from "../screen.ts";
 import { type FakeDriver, fakeDriver } from "./fake-driver.ts";
 
@@ -21,6 +21,24 @@ it("hears an app as soon as it is named after a verb, however it is spelled", ()
 	] as const) {
 		assert.equal(appSaid(said, APPS)?.name, app, said);
 	}
+});
+
+it("tells an app asked for from one only named in something else", () => {
+	for (const said of [
+		"In my room, heading into the settings and enable the Lighthouse theme plug-in",
+		"go into the Lighthouse theme plugin and enable it",
+		"In Lighthouse worm head into the settings and enable the Lighthouse theme plug-in",
+	])
+		assert.equal(onlyNamed(said, "Lighthouse"), true, said);
+	for (const said of [
+		"open Lighthouse and look at the Lighthouse theme",
+		"in Lighthouse, find the fleet",
+		"use Lighthouse to start it",
+		"what is new in Lighthouse",
+		"turn on dark mode",
+		"lighthouse",
+	])
+		assert.equal(onlyNamed(said, "Lighthouse"), false, said);
 });
 
 it("waits for the rest where the next word may make it another thing", () => {

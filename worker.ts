@@ -83,7 +83,7 @@ const on = ({ ref }: Held): string => {
 const elsewhere = (host: string) =>
 	`- This computer isn't the user's Mac: it is ${hostName(host)}, a Linux desktop (Omarchy, with Hyprland) reached over SSH. Read "Mac" above as that. Your files and commands are elsewhere, not on it. Its shortcuts use ctrl (ctrl+l, ctrl+t) and there is no menu bar. A window that says nothing of its controls, like a terminal, is worked by its picture with \`x\` and \`y\`. When its screen is locked, only the user unlocks it: say so and stop.`;
 
-const STEER = `- The user lets you operate Pi's own window too (app "Pi"): open chats and pages, write to agents in them. What you write there goes out in the user's name, so write only what they asked for. Never answer Pi's questions for them (Approve, Allow, Yes) or change what you may do: they press those. Your own chat is in that window too: don't write in it.`;
+const STEER = `- The user lets you operate Pi's own window too (app "Pi"): open chats and pages, write to agents in them. What you write there goes out in the user's name, so write only what they asked for. When they have Pi in front, what they name is looked for there first. "Roam", "my room" and "pie room" are Pi Roam, misheard. Its plug-ins, themes among them, are turned on and off on its Plugins page, not in Settings: press cmd+k, type "Plugins", press return, then use the switch on the plug-in's row. cmd+k finds its other pages, settings and chats too. Never answer Pi's questions for them (Approve, Allow, Yes) or change what you may do: they press those. Your own chat is in that window too: don't write in it.`;
 
 type Held = HeldThing<typeof ComputerKind>;
 type Picture = { type: "image"; data: string; mimeType: string };

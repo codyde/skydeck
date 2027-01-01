@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.28.1]
+
+- The agent no longer brings up an app because its name is part of something else you said, like "the Lighthouse theme plug-in". It looks in the window you have in front first.
+- "Pi Roam" is understood where speech recognition writes "pie room" or, with Pi in front, "my room".
+- With Steer Pi on, the agent knows where Pi's plug-ins are turned on and off.
+
 ## [0.28.0]
 
 - **A model that refuses says so at once.** When your account is out of credit, signed out or too busy, the Deck tells you which one and what to do. Before, a live session waited 15 seconds and then looked as if it hung. Nothing you say goes to another model instead, and once you choose another, the same live session goes on.

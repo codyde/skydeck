@@ -38,6 +38,11 @@ it("mends what is heard wrong every time, and names on the screen heard in piece
 	assert.equal(mended("Change it to Op. 5.6", seen), "Change it to Opus 5.6");
 	assert.equal(mended("Open light rail bot now", seen), "Open lightrail-bot now");
 	assert.equal(mended("open the fleet page", seen), "open the fleet page");
+	assert.equal(mended("open pie room settings", seen), "open Pi Roam settings");
+	assert.equal(mended("in lighthouse worm, look", ["Lighthouse-Roam"]), "in lighthouse-Roam, look");
+	assert.equal(mended("in the meeting room", seen), "in the meeting room");
+	assert.equal(mended("In my room, open settings", seen, {}, true), "In Pi Roam, open settings");
+	assert.equal(mended("dim the lights in my room", seen), "dim the lights in my room", "only with Pi in front");
 });
 
 it("ends with a word: a short answer whole, a long one as done, a scrap as nothing", () => {

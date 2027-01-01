@@ -461,3 +461,17 @@ it("ends a long wait once the window has answered and settled, and never before 
 	assert.ok(silent > 1_900 && silent < 3_200, `${silent} ms`);
 	assert.ok((await waits(400)) < 1_500);
 });
+
+it("holds back once from an app they only said in another thing's name", async () => {
+	settings.full = true;
+	await desk.see({ app: "Notes" });
+	desk.hurry("go into the Mail theme plug-in and enable it");
+	await assert.rejects(desk.see({ app: "Mail" }), /didn't ask for the app Mail.*in Notes/);
+	await desk.see({ app: "Mail" });
+	await desk.see({ app: "Notes" });
+	desk.hurry("open Mail");
+	await desk.see({ app: "Mail" });
+	await desk.see({ app: "Notes" });
+	desk.hurry("find the fleet");
+	await desk.see({ app: "Mail" });
+});
