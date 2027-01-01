@@ -27,7 +27,7 @@ import {
 	targetOf,
 	visits,
 } from "./risk.ts";
-import { isBrowser, isChromium, openable, type ScoutStep } from "./scout.ts";
+import { isBrowser, isChromium, onlyNamed, openable, type ScoutStep } from "./scout.ts";
 import {
 	type Box,
 	changesOf,
@@ -144,6 +144,9 @@ export class Desk {
 	#lastImage = "";
 	/** When the person last said something new: what is only being waited for ends then. */
 	#hurriedAt = 0;
+	/** What they said last, and the apps doubted since because it only names something after them. */
+	#said = "";
+	readonly #doubted = new Set<string>();
 	/** Whether the window was last read with its picture. */
 	#pictured = false;
 	/** The window brought forward last, in which run. */
@@ -169,7 +172,7 @@ export class Desk {
 	see(args: { readonly app?: string; readonly open?: string }): Promise<Look> {
 		return this.#inTurn(async () => {
 			this.#checkRunning();
-			const app = await this.#allowedApp(args.app);
+			const app = await this.#meant(args.app);
 			this.#hud.tell({ type: "status", mood: "acting", text: `Looking at ${app.name}` });
 			if (args.open !== undefined) {
 				if (!/^https?:\/\//i.test(args.open)) throw new Refused("`open` takes an http or https address.");
@@ -274,7 +277,7 @@ export class Desk {
 			args.view === undefined
 				? await this.#inTurn(async () => {
 						this.#checkRunning();
-						return this.#keep((await this.#read(await this.#allowedApp(args.app), false)).seen);
+						return this.#keep((await this.#read(await this.#meant(args.app), false)).seen);
 					})
 				: this.#current(args.view);
 		const { ask, full } = this.#parts.settings();
@@ -314,8 +317,10 @@ export class Desk {
 	}
 
 	/** They said something new: a wait under way ends, so the agent hears it at once. */
-	hurry(): void {
+	hurry(said = ""): void {
 		this.#hurriedAt = Date.now();
+		this.#said = said;
+		this.#doubted.clear();
 	}
 
 	/** Stops the steps under way, and what waits its turn, without closing the computer. */
@@ -332,7 +337,7 @@ export class Desk {
 			if (stopped()) return { report: STOPPED, look: null };
 			const base =
 				args.view === undefined
-					? this.#keep((await this.#read(await this.#allowedApp(args.app), true)).seen)
+					? this.#keep((await this.#read(await this.#meant(args.app), true)).seen)
 					: this.#current(args.view);
 			this.#checkAllowed(base.app);
 			const { full, ask } = this.#parts.settings();
@@ -544,6 +549,21 @@ export class Desk {
 		if (steer === true && isPi(app.bundle)) return;
 		if (!neverAllowed(app.bundle) && (full || apps.some(({ bundle }) => bundle === app.bundle))) return;
 		throw new Refused(`${app.name} isn't allowed here any more.`);
+	}
+
+	/**
+	 * The app an agent names. Holds it back, once, from an app they only said in the name of something else ("the Lighthouse theme
+	 * plug-in"): it is brought up in front of them, and is seldom where that is.
+	 */
+	async #meant(name: string | undefined): Promise<App> {
+		const app = await this.#allowedApp(name);
+		const front = this.#seen?.app;
+		if (name === undefined || front === undefined || front.bundle === app.bundle) return app;
+		if (this.#doubted.has(app.bundle) || !onlyNamed(this.#said, app.name)) return app;
+		this.#doubted.add(app.bundle);
+		throw new Refused(
+			`They didn't ask for the app ${app.name}: they said “${this.#said.slice(0, 300)}”, where ${app.name} is part of a name. Look for it in ${front.name}, which they have in front, or where such a thing lives. If it can only be in the app ${app.name}, do this again.`,
+		);
 	}
 
 	async #allowedApp(name: string | undefined): Promise<App> {

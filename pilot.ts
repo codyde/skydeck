@@ -80,6 +80,7 @@ import { skydeckPlugin } from "./plugin.ts";
 import { forgets, replaces, saysOutright } from "./preferences.ts";
 import { firstLine, lastRecap } from "./recaps.ts";
 import { type Failure, refusalOf } from "./refusals.ts";
+import { PI } from "./risk.ts";
 import { appSaid, mayOpen, scoutAsk, scoutStep, siteSaid } from "./scout.ts";
 import { isHost, runOn } from "./ssh.ts";
 import { isStandIn, standIn, titleAsk } from "./titles.ts";
@@ -942,6 +943,9 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				.catch((error: unknown) => log(`no scout: ${why(error)}`));
 		};
 
+		/** Whether Pi was in front as they began to speak, or came there since. */
+		const inPi = () => speech?.ahead?.app === PI.name;
+
 		const advance = (mine: Speech, now: Voice) => {
 			if (mine.over || mine.running !== undefined) return;
 			mine.running = ahead(mine, now)
@@ -1073,9 +1077,9 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			recently = [...recently, lastSaid].slice(-3);
 			direction = { at: Date.now(), stepped: false };
 			if (directed)
-				void asServer(async (ctx) => (await ctx.get(Work, { computer: now.computer })).hurry(ctx)).catch(
-					() => undefined,
-				);
+				void asServer(async (ctx) =>
+					(await ctx.get(Work, { computer: now.computer })).hurry({ said: words }, ctx),
+				).catch(() => undefined);
 			if (directed) {
 				// Refused before: they may have chosen another meanwhile, or paid.
 				if (aside?.refused === true) endAside();
@@ -1181,7 +1185,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 		}) => {
 			if (message.type === "said" && typeof message.text === "string") {
 				log(`said ${count(message.text)} words`);
-				void said(mended(message.text.slice(0, 8_000), shown, own));
+				void said(mended(message.text.slice(0, 8_000), shown, own, inPi()));
 			} else if (message.type === "typed" && typeof message.text === "string") {
 				log(`typed ${count(message.text)} words`);
 				void said(message.text.slice(0, 8_000), true);
@@ -1203,7 +1207,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				if (speech === undefined || voice.value === null) return;
 				// Its conversation is opened while they still say the first thing.
 				if (live) aside ??= openAside(sessionFor(voice.value));
-				speech.words = mended(message.text.slice(0, 2_000), shown, own);
+				speech.words = mended(message.text.slice(0, 2_000), shown, own, inPi());
 				advance(speech, voice.value);
 			} else if (message.type === "live") {
 				setLive(message.on === true);

@@ -64,7 +64,7 @@ export function openable(elements: Elements, window: Box | undefined): ReadonlyM
 
 const squeeze = (text: string) => text.toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, "");
 /** Words that ask for an app itself: its name after them is enough. */
-const OPEN = /\b(?:open|launch|pull up|bring up|switch|start up|fire up)\b/gi;
+const OPEN = /\b(?:open|launch|pull up|bring up|switch|start up|fire up|use)\b/gi;
 /** Words that may: what comes after the name has to say so, as "look at my Lighthouse boxes" means the boxes. */
 const SHOW = /\b(?:show|go|jump|head|check|look)\b/gi;
 /** At the start of what they ask, where it is to be done: "in Notes, find …". Later on it is only said of something. */
@@ -136,6 +136,23 @@ export function appSaid(said: string, apps: readonly string[]): AppSaid | undefi
 		}
 	}
 	return last === undefined ? undefined : { name: last.name, sure: last.sure };
+}
+
+/** Whether the words name an app only as part of something else: "the Lighthouse theme", never "in Lighthouse". */
+export function onlyNamed(said: string, app: string): boolean {
+	const short = app.replace(/^(?:Google|Microsoft|Adobe|Apple) /, "");
+	const name = short
+		.split(/\s+/)
+		.map((each) => each.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+		.join("\\s*");
+	const times = [
+		...said.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${name}(?![\\p{L}\\p{N}])([,;:!?.]?)\\s*([\\p{L}'’-]*)`, "giu")),
+	];
+	return (
+		times.length > 0 &&
+		appSaid(said, [app]) === undefined &&
+		times.every(([, ends, next]) => ends === "" && next !== "" && !AFTER.test(next ?? ""))
+	);
 }
 
 /** What they ask now does something: opening something ahead would only be in the way. */

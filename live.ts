@@ -125,7 +125,8 @@ export const Work = skydeckPlugin.local("work", {
 		dropPreferences: method(obj({ ids: arr(str()) })),
 		...METHODS,
 		/** They said something new: what is only waited for ends. */
-		hurry: method(),
+		/** They said something new: what is only being waited for ends, and what they said tells which apps they mean. */
+		hurry: method(obj({ said: str() })),
 		/** Ahead of a person still speaking (`pilot.ts` alone calls these): the apps they may name, one opened, one thing in it. */
 		appNames: method(undefined, arr(str())),
 		/** Names in the window last read. */
@@ -301,8 +302,8 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: (host: s
 			},
 			shot: self.derive([shot], ([value]) => value),
 			activity: self.derive([activity], ([value]) => [...value]),
-			hurry: async () => {
-				desk.hurry();
+			hurry: async ({ said }) => {
+				desk.hurry(said);
 				return null;
 			},
 			appNames: () => said(() => desk.apps()),
