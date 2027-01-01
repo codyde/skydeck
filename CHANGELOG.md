@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.25.0]
+
+- The agent has a pointer of its own on the Mac. It glides in one motion, bends toward the next button while the app still answers the last click, and clicks as it lands. Longer ways take a little longer. With Reduce motion on, it doesn't glide.
+- While the agent thinks, its pointer breathes where it is.
+- **Fixed: clicks on the wrong button.** When something in a window came or went in the middle of several steps, everything after it got a new number, and Skydeck went on with the old ones: it could click the neighbor of what was meant, and say it was done.
+
 ## [0.24.0]
 
 - **No more long waits for something that isn't coming.** Waiting for words on a screen ends once the window has stood still for 6 seconds, where it went on for 20.

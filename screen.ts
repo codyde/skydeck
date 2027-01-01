@@ -40,18 +40,29 @@ export function elementOf(row: Record<string, unknown>): Element {
 export type Elements = ReadonlyMap<number, Element>;
 
 /**
- * The elements after a read. One that says what changed since `before` (`tree_diff`) keeps the rest, whose numbers hold,
- * each named by the new snapshot; any other read is whole.
+ * The elements after a read. One that says what changed since `before` (`tree_diff`) keeps the rest, each named by the
+ * new snapshot, under the number it has now: one that came or went moves those after it. Any other read is whole.
  */
 export function elementsAfter(before: Elements | undefined, read: Record<string, unknown>): Elements {
 	const fresh = rows(read.elements).map(elementOf);
 	if (before === undefined || !isDiff(read)) return new Map(fresh.map((each) => [each.index, each]));
 	const snapshot = text(read.snapshot_id);
-	const all = new Map<number, Element>();
-	for (const [index, each] of before) all.set(index, { ...each, token: `${snapshot}:${index}` });
+	const gone = new Set<number>();
 	for (const line of text(read.tree_diff).split("\n")) {
-		const gone = /^-\s+\[(\d+)\]/.exec(line);
-		if (gone !== null) all.delete(Number(gone[1]));
+		const row = /^-\s+\[(\d+)\]/.exec(line);
+		if (row !== null) gone.add(Number(row[1]));
+	}
+	const moves = movesOf(read);
+	const now = (index: number) => {
+		const move = moves.find(({ from, to }) => index >= from && index <= to);
+		return move === undefined ? index : index + move.by;
+	};
+	const all = new Map<number, Element>();
+	for (const [old, each] of before) {
+		if (gone.has(old)) continue;
+		const index = now(old);
+		const parent = each.parent === undefined ? undefined : now(each.parent);
+		all.set(index, { ...each, index, parent, token: `${snapshot}:${index}` });
 	}
 	for (const each of fresh) {
 		// The picture's pixels come only with a picture: a box known before stays.
@@ -60,6 +71,22 @@ export function elementsAfter(before: Elements | undefined, read: Record<string,
 	}
 	return all;
 }
+
+/** Which numbers a read of changes moved, and how far: `reindexed: [5-35] -> [4-34]`. */
+function movesOf(read: Record<string, unknown>): { readonly from: number; readonly to: number; readonly by: number }[] {
+	return text(read.tree_diff)
+		.split("\n")
+		.filter((line) => line.startsWith("reindexed:"))
+		.flatMap((line) => [...line.matchAll(/\[(\d+)(?:-(\d+))?\]\s*->\s*\[(\d+)/g)])
+		.map(([, from, to, first]) => ({
+			from: Number(from),
+			to: Number(to ?? from),
+			by: Number(first) - Number(from),
+		}));
+}
+
+/** Whether numbers known before now mean something else. */
+export const moved = (read: Record<string, unknown>): boolean => /^reindexed:/m.test(text(read.tree_diff));
 
 /** Whether a read says only what changed. */
 export const isDiff = (read: Record<string, unknown>): boolean =>
