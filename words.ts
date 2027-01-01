@@ -123,7 +123,8 @@ export function mended(heard: string, seen: readonly string[], own: OwnWords = {
 	text = text.replaceAll(/([\p{L}\p{N}]+)[ -](?:worm|room|rome|rum|roam)\b/giu, (whole, before: string) =>
 		shown.has(squeeze(`${before}roam`)) ? `${before}-Roam` : whole,
 	);
-	if (pi) text = text.replaceAll(/\b(?:my|by|high|hi) (?:room|rome|roam|worm)\b/gi, "Pi Roam");
+	if (pi)
+		text = text.replaceAll(/\b(?:my|by|high|hi) (?:room|rome|roam|worm)\b|\b(?:pyro|pyrome|pirome)\b/gi, "Pi Roam");
 	for (const [wrong, right] of ALWAYS) text = text.replaceAll(wrong, right);
 	for (const [right, wrongs] of Object.entries(own)) {
 		for (const wrong of wrongs)

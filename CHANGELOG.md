@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.28.2]
+
+- **The agent knows the other windows you see**, and where they stand: "on the simulator to the right" and "outside of Pi" now mean something to it. Before, it was told of the front window alone, and searched that. Of apps you didn't allow it learns only that they are there.
+- When you say something again or say where it is, it leaves the place it was in.
+- Its guidelines now begin with what it is for: running your whole Mac, with no app as its home, Pi included.
+
 ## [0.28.1]
 
 - The agent no longer brings up an app because its name is part of something else you said, like "the Lighthouse theme plug-in". It looks in the window you have in front first.

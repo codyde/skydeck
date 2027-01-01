@@ -90,7 +90,7 @@ const NOT = /\b(?:don.?t|do not|not|never|without|instead of|stop)\W+(?:\w+\W+){
 
 /** What may follow an app's name when the app is meant; anything else makes it the name of something of that name. */
 const AFTER =
-	/^(?:app|application|desktop|window|program|and|then|for|to|from|so|please|now|again|first|real|quick(?:ly)?|next|but|or|because|if|when|where|while|with|in|on|at|is|i|i'm|im|i'd|we|you|can|could|would|let|let's|lets|it|there|here|the|my|a|an|go|find|look|click|show|open|scroll|search|check|see|read|tell|play|type|bring|take|start|make|create|press|select|no|wait|um|uh|ok|okay)$/i;
+	/^(?:app|application|desktop|window|program|and|then|for|to|from|so|please|now|again|first|real|quick(?:ly)?|next|but|or|because|if|when|where|while|with|in|on|at|is|i|i'm|im|i'd|we|you|can|could|would|let|let's|lets|it|there|here|the|my|a|an|go|find|look|click|show|open|scroll|search|check|see|read|tell|play|type|bring|take|start|make|create|press|select|no|wait|um|uh|ok|okay|outside|beside|behind|over|under|next to|which|that)$/i;
 
 /** An app the words say to open; `sure`: no word to come can make it another thing. */
 export type AppSaid = { readonly name: string; readonly sure: boolean };
