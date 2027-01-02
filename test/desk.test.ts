@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, it } from "node:test";
 import type { App, Ask, Step } from "../contract.ts";
-import { Desk, isStrip } from "../desk.ts";
+import { Desk, isBubble, isStrip } from "../desk.ts";
 import { DriverError } from "../driver.ts";
 import { type HudMessage, hud } from "../hud.ts";
 import { placeStep } from "../place.ts";
@@ -194,13 +194,20 @@ it("stops at once from the Mac, also while it waits, and works again after", asy
 });
 
 it("brings the window forward once a run, and again in the next", async () => {
+	// Another app is in front, whatever is asked of this one.
+	driver.front = async () => "com.apple.finder";
 	hud.ended();
 	await desk.see({ app: "Notes" });
 	await desk.run({ app: "Notes", steps: [{ do: "click", find: "Save" }] });
-	assert.deepEqual(driver.raised, [70]);
+	assert.equal(driver.opened.length, 1);
 	hud.ended();
 	await desk.see({ app: "Notes" });
-	assert.deepEqual(driver.raised, [70, 70]);
+	assert.equal(driver.opened.length, 2);
+	// In front already: left as it is.
+	driver.front = async () => "com.apple.Notes";
+	hud.ended();
+	await desk.see({ app: "Notes" });
+	assert.equal(driver.opened.length, 2);
 });
 
 // As Chrome shows it: a frame named 1Password inside the page that asks for the sign-in.
@@ -543,4 +550,15 @@ it("places a window by the words for where, and another app's in the same go", a
 		(await desk.run({ app: "Notes", steps: [placeStep("nowhere", undefined)] })).report,
 		/FAILED.*no place/,
 	);
+});
+
+it("takes no notice of the small thing a browser shows for a link", () => {
+	const at = (title: string, pid: number, height: number) => ({
+		title,
+		pid,
+		bounds: { x: 0, y: 0, width: 360, height },
+	});
+	const [bubble, page, other] = [at("", 1, 22), at("Home", 1, 900), at("", 2, 22)];
+	assert.ok(isBubble(bubble, [bubble, page, other]));
+	assert.ok(!isBubble(page, [bubble, page]) && !isBubble(other, [other, page]), "all there is of its app");
 });

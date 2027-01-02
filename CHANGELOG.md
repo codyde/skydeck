@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.30.1]
+
+- **Apps come forward faster.** One that is in front already is left alone, and the small line a browser shows for a link under the mouse no longer makes it look as if the browser weren't there: that cost a second each time, and up to five since 0.28.3.
+
 ## [0.30.0]
 
 - **Pi in a browser**, also another computer's, can be steered as Pi's own window once **Steer Pi** is on. The same things stay yours there: answering Pi's questions, and changing what agents may do.
