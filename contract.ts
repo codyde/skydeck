@@ -485,7 +485,92 @@ const ComputerKindV10 = ComputerKindV9.evolve((e) =>
  * Version 11: one is made for another computer at once: `on`, the name or host of one a person added (left out:
  * this Mac).
  */
-export const ComputerKind = ComputerKindV10.evolve((e) => e, { input: obj({ on: opt(str({ min: 1, max: 300 })) }) });
+const ComputerKindV11 = ComputerKindV10.evolve((e) => e, { input: obj({ on: opt(str({ min: 1, max: 300 })) }) });
+
+/**
+ * Version 12: what goes for a computer goes in every chat (@computers.ts@), and it says what it is called. One is made
+ * for the computer named, or where the chat's own files and commands are (@machine@), or for this Mac.
+ */
+const ComputerKindV12 = ComputerKindV11.evolve(
+	(e) =>
+		e.addState("called", str()).changeTick("read", {
+			gives: [
+				"paused",
+				"ask",
+				"apps",
+				"shot",
+				"activity",
+				"full",
+				"voice",
+				"voiceNote",
+				"place",
+				"setup",
+				"recaps",
+				"preferences",
+				"steer",
+				"model",
+				"host",
+				"remote",
+				"system",
+				"called",
+			],
+		}),
+	{
+		input: obj({
+			on: opt(str({ min: 1, max: 300 })),
+			machine: opt(str({ max: 200 })),
+			label: opt(str({ max: 200 })),
+		}),
+	},
+);
+
+/** Which computer an agent wants: as the make input has it. */
+const Wanted = {
+	on: opt(str({ min: 1, max: 300 })),
+	machine: opt(str({ max: 200 })),
+	label: opt(str({ max: 200 })),
+};
+/** Version 13: a chat's own one is moved to another computer, so a chat has one. `moved` false: this one stays where it is. */
+export const ComputerKind = ComputerKindV12.evolve((e) =>
+	e.addMethod("moveTo", obj(Wanted), obj({ moved: bool() })).changeTick("use", {
+		gives: ["read", "see", "plan", "run", "findApp", "approve", "grantApp", "sendTo", "remember", "moveTo"],
+	}),
+);
+
+/** A computer as the pages show it. */
+export const Listed = obj({
+	host: str(),
+	name: str(),
+	ask: Ask,
+	apps: arr(App),
+	steer: bool(),
+	state: RemoteState,
+	system: RemoteSystem,
+});
+export type Listed = Static<typeof Listed>;
+const AtHost = obj({ host: str({ max: 300 }) });
+
+/** The computers Skydeck may use, for the pages of a person who may use This device. */
+export const ComputersPage = skydeckPlugin.remote("computers", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { able: bool(), list: arr(Listed), near: arr(str()) },
+	methods: {
+		add: method(AtHost, str()),
+		remove: method(AtHost),
+		setAsk: method(obj({ host: str({ max: 300 }), ask: Ask })),
+		setSteer: method(obj({ host: str({ max: 300 }), steer: bool() })),
+		removeApp: method(obj({ host: str({ max: 300 }), bundle: str({ max: 300 }) })),
+		/** Gets what is missing there, or looks again. */
+		fix: method(AtHost),
+		/** A new chat that works there. */
+		start: method(AtHost, WorkspaceId),
+		/** Has a chat work there from now on. */
+		use: method(obj({ session: SessionId, host: str({ max: 300 }) })),
+	},
+});
 
 /**
  * A Skydeck space: a Computer, and a thread for each live session had with it. Ones from before 0.13 are projects that

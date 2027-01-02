@@ -3,6 +3,7 @@
 import { join } from "node:path";
 import {
 	type Context,
+	type Ctx,
 	callerKeyOf,
 	defineFacet,
 	type FacetHost,
@@ -11,6 +12,7 @@ import {
 	invalid,
 	type PiRoamPrincipal,
 	sessionOf,
+	type ThingId,
 	until,
 } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -23,11 +25,13 @@ import {
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
-import { added, meant } from "./added.ts";
+import { Computers, type Known, meant, serveList } from "./computers.ts";
+import { checkUse, movable, serveComputersPage } from "./computers-page.ts";
 import { AllowApp, AllowSteps, ComputerKind, type RemoteSystem } from "./contract.ts";
 import { cuaDriver, type Driver } from "./driver.ts";
 import { serveFonts } from "./fonts.ts";
 import { FOLDER, haveHelper } from "./helper-app.ts";
+import { hostName } from "./host-name.ts";
 import { Full, Host, Model, Preferences, Recaps, Settings, Steer, serveWork, Work } from "./live.ts";
 import { macDriver } from "./mac-there.ts";
 import { messages } from "./messages.ts";
@@ -50,7 +54,9 @@ export function serveComputers(
 ): void {
 	serveRequestTypes(self, [AllowApp, AllowSteps]);
 	servePilot(host);
+	serveList(host);
 	serveWork(host, makeDriver);
+	serveComputersPage(host);
 	serveSetup(host);
 	serveSpace(host);
 	serveFonts(host, join(FOLDER, "fonts"));
@@ -86,10 +92,11 @@ export function serveComputers(
 				host: () => work.host,
 				remote: () => work.remote,
 				system: () => work.system,
+				called: () => work.called,
 				addRemote: async ({ host: at }, ctx) => {
-					const who = ctx.principal;
-					if (who?.kind !== "person") throw forbidden("skydeck: a person adds a computer, from their own page");
-					return pilot.addRemote({ host: at.trim(), person: who.person }, ctx);
+					await checkUse(ctx);
+					await (await ctx.get(Computers, {})).add({ host: at.trim() }, ctx);
+					return workspace;
 				},
 				fixRemote: async (_args, ctx) => {
 					if (ctx.principal?.kind !== "person") throw forbidden("skydeck: a person sets a computer up");
@@ -119,6 +126,14 @@ export function serveComputers(
 				dropPreferences: async (args, ctx) => {
 					if (ctx.principal?.kind !== "person") throw forbidden("skydeck: a person clears preferences");
 					return work.dropPreferences(args, ctx);
+				},
+				moveTo: async ({ on, machine, label }, ctx) => {
+					const there = await wanted({ on, machine, label }, ctx);
+					if (!(await movable(workspace, thing, ctx))) return { moved: false };
+					await work.setHost({ host: there }, ctx);
+					const name = (await until(work.called, () => true, ctx)).slice(0, 200);
+					await (await ctx.get(Things, {})).rename({ thing, name }, ctx).catch(() => undefined);
+					return { moved: true };
 				},
 				remember: (args, ctx) => pilot.remember({ ...args, computer: thing }, ctx),
 				sendTo: (args, ctx) => pilot.sendTo({ ...args, computer: thing }, ctx),
@@ -151,32 +166,39 @@ export function serveComputers(
 					return work.run(args, ctx);
 				},
 				setPaused: (args, ctx) => work.setPaused(args, ctx),
-				setFull: (args, ctx) => work.setFull(args, ctx),
+				// These go for the computer in every chat: for who may use This device, not every editor of a chat.
+				setFull: async (args, ctx) => {
+					await checkUse(ctx);
+					return work.setFull(args, ctx);
+				},
 				setSteer: async (args, ctx) => {
-					if (ctx.principal?.kind !== "person") throw forbidden("skydeck: a person lets agents steer Pi");
+					await checkUse(ctx);
 					return work.setSteer(args, ctx);
 				},
 				setModel: async (args, ctx) => {
 					if (ctx.principal?.kind !== "person") throw forbidden("skydeck: a person chooses the model");
 					return work.setModel(args, ctx);
 				},
-				setAsk: (args, ctx) => work.setAsk(args, ctx),
-				addApp: (args, ctx) => work.addApp(args, ctx),
-				removeApp: (args, ctx) => work.removeApp(args, ctx),
+				setAsk: async (args, ctx) => {
+					await checkUse(ctx);
+					return work.setAsk(args, ctx);
+				},
+				addApp: async (args, ctx) => {
+					await checkUse(ctx);
+					return work.addApp(args, ctx);
+				},
+				removeApp: async (args, ctx) => {
+					await checkUse(ctx);
+					return work.removeApp(args, ctx);
+				},
 			};
 		},
-		making: async ({ thing, workspace, by, input: { on } }, ctx) => {
+		making: async ({ thing, workspace, by, input: { on, machine, label } }, ctx) => {
 			const caller = callerOf(by);
 			const place = async () => {
-				if (on === undefined) return;
-				const all = await added(ctx);
-				const there = meant(on, all);
-				if (there === undefined)
-					throw invalid(
-						"args",
-						`skydeck: no computer “${on}” was added. ${all.length === 0 ? "There is none yet" : `There is ${[...new Set(all.map(({ name }) => name))].join(", ")}`}; a person adds one in Skydeck settings, under Another computer`,
-					);
-				await (await ctx.get(Work, { computer: thing })).setHost({ host: there.host }, ctx);
+				if (on === undefined && machine === undefined && label === undefined) return;
+				const there = await wanted({ on, machine, label }, ctx);
+				if (there !== "") await (await ctx.get(Work, { computer: thing })).setHost({ host: there }, ctx);
 			};
 			if (caller.kind === "server") return place();
 			const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
@@ -188,4 +210,33 @@ export function serveComputers(
 			});
 		},
 	});
+}
+
+/** The host of the computer an agent wants; "": this Mac. Refuses a name that is none's. */
+async function wanted(
+	{ on, machine, label }: { readonly [K in "on" | "machine" | "label"]: string | undefined },
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<string> {
+	const computers = await ctx.get(Computers, {});
+	await until(computers.ready, (ready) => ready, ctx);
+	const all = await until(computers.list, () => true, ctx);
+	const there =
+		on !== undefined
+			? meant(on, all)
+			: ((label === undefined ? undefined : meant(label, all)) ?? (await beside(machine, all, ctx)));
+	if (on !== undefined && there === undefined)
+		throw invalid(
+			"args",
+			`skydeck: no computer “${on}” is in Skydeck. There is ${all.map(({ name }) => name).join(", ")}; a person adds one on the Skydeck page`,
+		);
+	return there?.host ?? "";
+}
+
+/** The computer that is the machine a chat's files and commands are on; undefined: none in the list. */
+async function beside(machine: string | undefined, all: readonly Known[], ctx: Ctx<PiRoamPrincipal>) {
+	if (machine === undefined) return undefined;
+	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
+	if (machine === device) return all.find(({ host }) => host === "");
+	const said = await (await ctx.get(Things, {})).nameOf({ thing: machine as ThingId }, ctx);
+	return typeof said !== "string" ? undefined : (meant(said, all) ?? meant(hostName(said), all));
 }

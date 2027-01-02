@@ -1,6 +1,6 @@
 // The plugin's texts people read: the computer's title, ticks and view, and the two questions its agents may ask.
 
-import type { RemoteState, RemoteSystem } from "./contract.ts";
+import type { Ask, RemoteState, RemoteSystem } from "./contract.ts";
 import { skydeckPlugin } from "./plugin.ts";
 
 const LIST = new Intl.ListFormat("en", { type: "conjunction" });
@@ -13,7 +13,7 @@ export const messages = skydeckPlugin.messages({
 		tickControl: "Stop and resume",
 		tickUse: "See and operate the allowed apps",
 		tickEdit: "Choose apps and approvals",
-		needsDevice: "Only people who may use This device can add a computer: it operates this Mac.",
+		needsDevice: "Only people who may use This device can do this: it goes for the whole Pi.",
 		stop: "Stop",
 		resume: "Resume",
 		running: "Ready",
@@ -22,10 +22,10 @@ export const messages = skydeckPlugin.messages({
 		// {keys}: the shortcut, drawn as keys.
 		homeReady: "Tap {keys} and say what you want done.",
 		homeReadyNote: "Keep talking as it works, and tap again to finish. Hold the keys to say just one thing.",
-		railLogs: "Session logs",
-		railGoLiveNote: "Start a live session: talk, and Skydeck does it",
+		railLogs: "Sessions",
+		railGoLiveNote: "Talk, and Skydeck does it",
 		railLiveNote: "Live now. Tap ⌃⌥Space to end",
-		railGoLive: "Go live",
+		railGoLive: "Start talking",
 		homeGoLive: "Start talking",
 		homeType: "Type instead",
 		homeLive: "Listening. Say what's next.",
@@ -36,7 +36,7 @@ export const messages = skydeckPlugin.messages({
 		homeStoppedNote: "The agent can't see or do anything on this Mac until you resume.",
 		homeNoComputer: "This space has no Computer yet. Add one from its ⋯ menu in the sidebar.",
 		homeFirst: "Nothing here yet",
-		homeFirstNote: "Each live session shows up here with what got done.",
+		homeFirstNote: "Each voice session shows up here with what got done.",
 		homeMore: "Show more",
 		homeThis: "This session",
 		homeUnnamed: "Unnamed session",
@@ -52,8 +52,8 @@ export const messages = skydeckPlugin.messages({
 		settingsTitle: "Skydeck",
 		settingsOpen: "Skydeck settings",
 		settingsTerms: "Computer settings",
-		settingsNone: "Skydeck has no space yet. Choose New Skydeck from the ⋯ beside + New in the sidebar.",
-		commandGoLive: "Go live with Skydeck",
+		settingsNone: "To talk to Skydeck, first choose New Skydeck from the ⋯ beside + New in the sidebar.",
+		commandGoLive: "Start talking to Skydeck",
 		railFold: "Show sessions",
 		railUnfold: "Hide sessions",
 		today: "Today",
@@ -106,11 +106,34 @@ export const messages = skydeckPlugin.messages({
 			"Let the agent use any app without asking, and send, buy or delete when the task calls for it. Password managers and the security pages of System Settings stay off limits, and so does Pi unless you turn on Steer Pi.",
 		fullOn:
 			"On. The agent uses any app without asking you. What it sees goes to your model provider. Stop still works at any time.",
-		remote: "Another computer",
-		remoteOffer:
-			"Add another Mac, or an Omarchy (Hyprland) desktop, that you reach over SSH, and work on it by typing. It gets a Skydeck space of its own, with its own allowed apps.",
-		remoteHost: "user@host, as you type it after ssh",
-		remoteAdd: "Add computer",
+		computers: "Computers",
+		computerReady: "Ready",
+		computerSetUp: "Needs setting up",
+		computerHereNote: "Two switches to turn on: they are at the top of the Skydeck page.",
+		computerChat: "New chat",
+		computerAsk: (name: string) => `When Skydeck asks you on ${name}`,
+		asks: (ask: Ask) =>
+			({
+				risky: "Ask for new apps and risky steps",
+				every: "Ask before every step",
+				never: "Don't ask",
+			})[ask],
+		sureNever: (name: string) =>
+			`Every chat that can use Skydeck may then use any app on ${name}, and send, buy or delete there, without asking you. Password managers and the security pages of System Settings stay off limits.`,
+		sureNeverYes: "Don't ask",
+		sureNo: "Cancel",
+		sureRemove: (name: string) =>
+			`No chat can use ${name} after this. Nothing on it changes, and you can add it again.`,
+		uses: "Using",
+		usesNote: "The computer whose apps this chat uses",
+		usesGone: (name: string) => `${name} (removed)`,
+		advanced: "Advanced",
+		homeTry: "Try it: open a chat and ask “Open Calculator and work out 18% of 64”.",
+		remoteOffer: "Another Mac, or an Omarchy (Hyprland) desktop, that this Mac reaches over SSH without a password.",
+		remoteHost: "user@host",
+		remotePick: "Choose a computer",
+		remoteOther: "Another one…",
+		remoteAdd: "Add a computer",
 		remoteNoHost: "That isn't an SSH host. Write it as user@host, or a name from your SSH config.",
 		remoteFailed: "That didn't work on the other computer. Check that it is online, then try again.",
 		remoteNoVoice: "Voice works for this Mac only. Type what you want done instead.",
@@ -169,7 +192,7 @@ export const messages = skydeckPlugin.messages({
 			"On. The agent can use Pi's window and write in your chats as you. It can't approve requests or change these settings.",
 		steerTurnOn: "Turn on steering Pi",
 		steerTurnOff: "Turn off steering Pi",
-		model: "Model for live sessions",
+		model: "Model for voice",
 		modelAuto: "The default is the fastest model Skydeck was tested with that you have connected.",
 		modelOwn:
 			"Live sessions use this model from the next one on. Pick one that can see pictures. A small, fast model still looks ahead while you speak.",
@@ -179,9 +202,9 @@ export const messages = skydeckPlugin.messages({
 		modelLevel: (level: string) => `Thinking: ${level}`,
 		space: "Its own space",
 		spaceOffer:
-			"Give live sessions a place of their own: a Skydeck space at the top of your Pi, where each one gets a thread named after what you did. This moves the voice, the allowed apps and full control there. In this chat the agent goes back to asking.",
+			"Give live sessions a place of their own: a Skydeck space at the top of your Pi, where each one gets a thread named after what you did. This moves the voice there.",
 		spaceOfferShared:
-			"Give live sessions a place of their own: a Skydeck space, with a page that shows what each one got done. This moves the voice, the allowed apps and full control there. Here the agents go back to asking.",
+			"Give live sessions a place of their own: a Skydeck space, with a page that shows what each one got done. This moves the voice there.",
 		spaceSetUp: "Set up the Skydeck space",
 		spaceHere:
 			"Each live session gets a thread in this space. Within ten minutes of the last one it goes on in the same thread; say “new live session” to start another.",
@@ -209,7 +232,7 @@ export const messages = skydeckPlugin.messages({
 		liveBriefing: "A live session began here. Its summary goes to the main chat when it ends.",
 		turnOn: "Turn on full control",
 		turnOff: "Turn off full control",
-		askApp: "Let the agent use an app",
+		askApp: "Let Skydeck use an app",
 		askSteps: "Approve steps",
 	},
 });

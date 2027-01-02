@@ -41,7 +41,7 @@ import {
 	thingTools,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { AllowApp, AllowSteps, ComputerId, ComputerKind, type Look, type RemoteSystem } from "./contract.ts";
+import { AllowApp, AllowSteps, ComputerId, ComputerKind, type Look } from "./contract.ts";
 import { hostName } from "./host-name.ts";
 import { LENDING, serveLookout } from "./lookout.ts";
 import { LooseStep, openOf, stepsOf } from "./loose-steps.ts";
@@ -75,22 +75,26 @@ const HOW = `You can see and operate apps on the user's Mac with ${LOOK}, ${ACT}
 const ASKING = `- Set \`sensitive: true\` when steps send, buy, share, delete or can't be undone. A person is asked; a "no" is final: don't try another way.`;
 const FULL = `- The user gave you full control: use any app without asking and finish the task in one go (${ASK_APP} is not needed). Nothing stops a wrong step now, so keep to what they asked for: send, buy, share or delete only when the task calls for it, and open no more private content than it needs.`;
 
-/** Which computer a question is about, when it isn't this Mac. */
-const on = ({ ref }: Held): string => {
-	const host = ref.host?.value ?? "";
-	return host === "" ? "" : ` on ${hostName(host)}, over SSH`;
+/** What the computer is called, for the agent and for who is asked. */
+const called = ({ ref }: Held): string => (ref.called?.value ?? "") || hostName(ref.host?.value ?? "") || "this Mac";
+const on = (held: Held): string => ` on ${called(held)}`;
+
+/** Which computer it is, said first of all: what was asked for one was done on another, and called done there. */
+const which = (held: Held): string => {
+	const { ref } = held;
+	const name = called(held);
+	const system = ref.system?.value ?? "";
+	const other =
+		"When they want something done on another computer (“on the studio”), don't do it here: get that one with skydeck__computer__make and its name as `on`, then work there. Name the computer when you say what you did.";
+	const locked = "When its screen is locked, only the user unlocks it: say so and stop.";
+	if ((ref.host?.value ?? "") === "")
+		return `- This computer is “${name}”, the Mac Pi runs on, wherever your shell is. ${other}`;
+	const apart = `- This computer is “${name}”, reached over SSH. It isn't the Mac the user types on: read "Mac" above as this one, also where it says their screen. Your files and commands may be on yet another: \`hostname\` tells.`;
+	const linux =
+		" It is a Linux desktop (Omarchy, with Hyprland): its shortcuts use ctrl (ctrl+l, ctrl+t) and there is no menu bar. A window that says nothing of its controls, like a terminal, is worked by its picture with `x` and `y`.";
+	const unknown = " What it runs isn't known yet: look at a window before you press shortcuts.";
+	return `${apart}${system === "linux" ? linux : system === "" ? unknown : ""} ${locked} ${other}`;
 };
-
-/** Said where the computer is the Mac Pi runs on: "on the studio" was done here, and called done there. */
-const ONLY_HERE = `- These are the apps of the Mac Pi runs on, whatever this computer is called and wherever your shell is. When they want something done on another computer ("on the studio"), don't do it here: get that one with skydeck__computer__make and its name as \`on\`, then work there.`;
-
-/** What is different on a computer over SSH. */
-const elsewhere = (host: string, system: RemoteSystem) =>
-	system === "mac"
-		? `- This computer isn't the Mac the user types on: it is ${hostName(host)}, another Mac, reached over SSH. Read "Mac" above as that one, also where it says their screen. What they ask is to be done there. Your files and commands may be on yet another computer: \`hostname\` tells. When its screen is locked, only the user unlocks it: say so and stop.`
-		: system === ""
-			? `- This computer isn't the Mac the user types on: it is ${hostName(host)}, reached over SSH. Read "Mac" above as that one. What it runs isn't known yet: look at a window before you press shortcuts. Your files and commands may be on yet another computer. When its screen is locked, only the user unlocks it: say so and stop.`
-			: `- This computer isn't the user's Mac: it is ${hostName(host)}, a Linux desktop (Omarchy, with Hyprland) reached over SSH. Read "Mac" above as that. Your files and commands are elsewhere, not on it. Its shortcuts use ctrl (ctrl+l, ctrl+t) and there is no menu bar. A window that says nothing of its controls, like a terminal, is worked by its picture with \`x\` and \`y\`. When its screen is locked, only the user unlocks it: say so and stop.`;
 
 const STEER = `- The user lets you operate Pi's own window too (app "Pi", or a page of it in a browser, which may be another computer's), as one app among the others: open chats and pages, write to agents in them. What you write there goes out in the user's name, so write only what they asked for. "Roam", "my room" and "pie room" are Pi Roam, misheard. Its plug-ins, themes among them, are turned on and off on its Plugins page, not in Settings: click “Search Pi” in its sidebar, type "Plugins", press return, then use the switch on the plug-in's row. That search finds its other pages, settings and chats too; in Pi's own app cmd+k opens it as well, in a browser it may not. Never answer Pi's questions for them (Approve, Allow, Yes) or change what you may do: they press those. Your own chat is in that window too: don't write in it.`;
 
@@ -102,12 +106,18 @@ export default defineFacet((host, self) => {
 	serveLookout(host);
 	self.contribute(HarnessPlugins, [LENDING]);
 	thingTools(self, ComputerKind, {
-		description: "Computers: this Mac's apps, seen and operated by you once a person allows each app.",
+		description:
+			"Computers: the apps of this Mac and of others a person added, seen and operated by you as they allow.",
 		tools: ({ here }) => [make(here)],
 	});
 	contribute(host, skydeckPlugin.id("part"), (self) => {
 		const harness = self.registry(SessionHarness);
 		const settings = self.registry(SessionSettings);
+		machineOf = (conversation) => {
+			const now = settings.value;
+			if (now?.known !== true) return undefined;
+			return (now.conversations.get(conversation as never)?.location ?? now.location)?.machine;
+		};
 		const passOn = passOnTool(() => ({ open: harness.value, settings: settings.value }));
 		const light: Light = (conversation) => {
 			const now = settings.value;
@@ -116,6 +126,7 @@ export default defineFacet((host, self) => {
 		};
 		thingHarness(self, ComputerKind, (things) => {
 			const nearest = things.at(-1);
+			heldNow = nearest !== undefined && withTicks(nearest.ref, "use") !== undefined ? nearest : undefined;
 			if (nearest === undefined || withTicks(nearest.ref, "use") === undefined) return {};
 			return {
 				tools: [
@@ -131,7 +142,7 @@ export default defineFacet((host, self) => {
 					{
 						key: "computer",
 						render: () =>
-							`${HOW}\n${(nearest.ref.host?.value ?? "") === "" ? `${ONLY_HERE}\n` : `${elsewhere(nearest.ref.host?.value ?? "", nearest.ref.system?.value ?? "")}\n`}${nearest.ref.full?.value === true ? FULL : ASKING}\n${nearest.ref.steer?.value === true ? `${STEER}\n` : ""}${preferencesPrompt(nearest.ref.preferences?.value ?? [], REMEMBER)}`,
+							`${HOW}\n${which(nearest)}\n${nearest.ref.full?.value === true ? FULL : ASKING}\n${nearest.ref.steer?.value === true ? `${STEER}\n` : ""}${preferencesPrompt(nearest.ref.preferences?.value ?? [], REMEMBER)}`,
 					},
 				],
 			};
@@ -139,34 +150,41 @@ export default defineFacet((host, self) => {
 	});
 });
 
+/** Where a conversation's files and commands are, once the session's settings are known. */
+/** The computer the session's agents have now. */
+let heldNow: Held | undefined;
+let machineOf: (conversation: string) => string | undefined = () => undefined;
+
 function make(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description:
-			`Gives your session a computer: the Mac Pi runs on, no app allowed yet (or in a place, ${WORKSPACE_FROM}). ` +
-			"For another computer the user added to Skydeck (“on the studio”) give its name as `on`: `name` is only a " +
-			"label, and your shell may be on a third one. It takes the place of one you have. From your " +
-			`next step on you have ${LOOK}, ${ACT} and ${ASK_APP}. Answers \`{ computer }\`. ${MAKER_NOTE}`,
+			`Gives your session the apps of a computer (or a place, ${WORKSPACE_FROM}): the one named in \`on\` (“on the studio”), of those a person added to Skydeck; left out, ` +
+			"the one your files and commands are on when it is among them, else the Mac Pi runs on. What agents may do there is set for the computer, for every chat. It takes the place of one you have. From your " +
+			`next step on you have ${LOOK}, ${ACT} and ${ASK_APP}; your instructions then say which computer it is. Answers \`{ computer }\`. ${MAKER_NOTE}`,
 		parameters: obj({
 			workspace: opt(WorkspaceId),
 			on: opt(str({ min: 1, max: 300 })),
 			name: opt(str({ min: 1, max: 200 })),
 		}),
 		structuredOutputSchema: obj({ computer: ComputerId }),
-		execute: async ({ workspace, on, name }, _api, context) =>
-			answered({
+		execute: async ({ workspace, on, name }, api, context) => {
+			const machine = machineOf(conversationKey(api.conversationId));
+			const input =
+				on !== undefined
+					? { on }
+					: { ...(name === undefined ? {} : { label: name }), ...(machine === undefined ? {} : { machine }) };
+			// A chat has one: its own goes there, with nothing of where it was.
+			const mine = workspace === undefined ? heldNow : undefined;
+			if (mine !== undefined && (await chord((ctx) => used(mine).moveTo(input, ctx), context)).moved)
+				return answered({ computer: mine.thing as ComputerId });
+			return answered({
 				computer: (await chord(
-					(ctx) =>
-						makeAsAgents(
-							here,
-							workspace,
-							ComputerKind,
-							{ name: name ?? on ?? "Computer", input: on === undefined ? {} : { on } },
-							ctx,
-						),
+					(ctx) => makeAsAgents(here, workspace, ComputerKind, { name: name ?? on ?? "Computer", input }, ctx),
 					context,
 				)) as ComputerId,
-			}),
+			});
+		},
 	});
 }
 
@@ -178,9 +196,9 @@ function used({ ref }: Held) {
 }
 
 /** A look as the model reads it: its text, then its picture. */
-function shown(look: Look, light: boolean, before = "", asked = false) {
+function shown(look: Look, light: boolean, where: string, before = "", asked = false) {
 	const lit = light ? lightLook(look.text, asked) : { text: look.text, picture: true };
-	const text = `${before}view ${look.view} · ${look.app} · ${look.title}\n${lit.text}`;
+	const text = `${before}view ${look.view} · ${look.app}${where} · ${look.title}\n${lit.text}`;
 	const pictures: Picture[] =
 		look.image === null || !lit.picture ? [] : [{ type: "image", data: look.image, mimeType: "image/jpeg" }];
 	return {
@@ -209,6 +227,7 @@ function look(held: Held, light: Light) {
 				shown(
 					await chord((ctx) => used(held).see(args, ctx), context),
 					light(api.conversationId),
+					on(held),
 					"",
 					picture === true,
 				),
@@ -238,7 +257,7 @@ function act(held: Held, light: Light) {
 				if (open !== undefined) {
 					const there = { ...(app === undefined ? {} : { app }), open };
 					const look = await chord((ctx) => used(held).see(there, ctx), context);
-					if (steps.length === 0) return shown(look, light(api.conversationId));
+					if (steps.length === 0) return shown(look, light(api.conversationId), on(held));
 				}
 				// What was opened is another page than the view they come from.
 				const from = {
@@ -247,7 +266,7 @@ function act(held: Held, light: Light) {
 				};
 				const how = sensitive === undefined ? {} : { sensitive };
 				const done = await chord((ctx) => used(held).run({ ...from, ...how, steps: stepsOf(steps) }, ctx), context);
-				if (done.look !== null) return shown(done.look, light(api.conversationId), `${done.report}\n\n`);
+				if (done.look !== null) return shown(done.look, light(api.conversationId), on(held), `${done.report}\n\n`);
 				return { output: [{ type: "text" as const, text: done.report }], structuredOutput: { text: done.report } };
 			},
 		}),
@@ -274,7 +293,7 @@ function askApp(held: Held) {
 			structuredOutputSchema: TextAnswer,
 			execute: async (args, _api, context) => {
 				const { name } = await chord((ctx) => used(held).grantApp(args, ctx), context);
-				const text = `${name} is allowed. Look at it with ${LOOK}.`;
+				const text = `${name} is allowed${on(held)}. Look at it with ${LOOK}.`;
 				return { output: [{ type: "text" as const, text }], structuredOutput: { text } };
 			},
 		}),
@@ -428,7 +447,14 @@ async function questionOf(
 		return {
 			key,
 			raise: (at) =>
-				raiseAsAgents(AllowApp, { input: app, why: `The agent wants to use ${app.name}${on(held)}.` }, at),
+				raiseAsAgents(
+					AllowApp,
+					{
+						input: { ...app, name: `${app.name}${on(held)}` },
+						why: `The agent wants to use ${app.name}${on(held)}.`,
+					},
+					at,
+				),
 		};
 	}
 	// The server checks the rest of the arguments against the method's schema.
@@ -450,7 +476,11 @@ async function questionOf(
 	return {
 		key,
 		raise: (at) =>
-			raiseAsAgents(AllowSteps, { input: { app, steps, because }, why: `Steps in ${app}${on(held)}.` }, at),
+			raiseAsAgents(
+				AllowSteps,
+				{ input: { app: `${app}${on(held)}`, steps, because }, why: `Steps in ${app}${on(held)}.` },
+				at,
+			),
 	};
 }
 

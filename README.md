@@ -54,18 +54,19 @@ The agent asks before it uses an app for the first time. Say yes, and watch it w
 | Stop everything | Press Esc twice, or click **Stop** |
 | Talk about the chat you have open | Click **Go live here** beside Send |
 | Tell it how you like things | Say "remember that…", or write it under **Preferences** on the Skydeck page |
-| Choose the apps it may use | **Allowed apps** in **Skydeck settings** |
-| Work on another Mac, or an Omarchy desktop, over SSH | **Another computer** in **Skydeck settings** |
-| Let it use Pi's own window | **Steer Pi** in **Skydeck settings** |
-| Choose the model it uses live | **Model for live sessions** in **Skydeck settings** |
-| Choose when it asks you | **Ask me before** in **Skydeck settings** |
+| Use it from any chat | Ask, and say where: "on the studio, …" |
+| See or change which computer a chat uses | **Using**, below where you type |
+| Work on another Mac, or an Omarchy desktop, over SSH | **Add a computer** on the Skydeck page |
+| Let it use Pi's own window | **Steer Pi**, under **Advanced** in **Skydeck settings** |
+| Choose the model it uses live | **Model for voice**, under **Advanced** in **Skydeck settings** |
+| Choose when it asks you | The menu beside each computer on the Skydeck page |
 
 The Deck is the dark strip that hangs from the menu bar while Skydeck listens or works. Open **Skydeck settings** with the gear beside Skydeck in the sidebar, or from ⌘K. There is more in the [guide](docs/guide.md): live sessions, a Computer for one chat only, and words it keeps hearing wrong.
 
 ## Before you rely on it
 
 - **What it sees leaves your Mac.** Pictures and text of the windows it uses go to the model provider you use in Pi.
-- **It asks before risky steps**, such as sending, buying and deleting. **Full control** turns that off, for every app. Leave it off until you trust it.
+- **It asks before risky steps**, such as sending, buying and deleting. **Don't ask** turns that off for a computer, for every app and in every chat. Leave it until you trust it.
 - **Some apps are always off limits:** password managers, Keychain Access, and the privacy, security and account pages of System Settings. Pi itself is too, unless you turn on **Steer Pi**.
 - **It isn't a sandbox.** An agent that can run commands on your Mac can get around these limits. See [safety](docs/safety.md).
 

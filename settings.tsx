@@ -18,6 +18,7 @@ import {
 import { MeModalRoute, meRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { ComputerSettings, SETTINGS_READ } from "./computer-view.tsx";
+import { ComputersCard } from "./computers-view.tsx";
 import { ComputerKind, Space, VoicePage } from "./contract.ts";
 import frost from "./frost.module.css";
 import { messages } from "./messages.ts";
@@ -55,25 +56,19 @@ export function SkydeckSettings() {
 	return (
 		<div className={`${frost.frost} ${styles.section}`} data-skydeck-settings>
 			{places.length === 0 && <p className={styles.none}>{t("settingsNone")}</p>}
-			{places.map((place) => (
-				<Place alone={places.length === 1} key={place} workspace={place} />
-			))}
+			<ComputersCard settings />
+			{places[0] !== undefined && <Place key={places[0]} workspace={places[0]} />}
 		</div>
 	);
 }
 
-const INFO = ["info"] as const;
-
-/** One place's computer: with its name over it where there are several. */
-function Place({ workspace, alone }: { readonly workspace: WorkspaceId; readonly alone: boolean }) {
+/** What goes for the person rather than a computer: their voice, preferences and models. */
+function Place({ workspace }: { readonly workspace: WorkspaceId }) {
 	const things = useThings(workspace, { kind: ComputerKind, from: "here" });
 	const row = things.kind === "ready" ? things.rows[0] : undefined;
-	const at = useWorkspace(workspace, INFO);
-	const name = at.kind === "ready" ? at.held.data.info.name : "";
 	if (row === undefined) return null;
 	return (
-		<section aria-label={name} className={styles.place}>
-			{!alone && <h3 className={styles.name}>{name}</h3>}
+		<section className={styles.place}>
 			<Computer computer={idOf(ComputerKind, row)!} workspace={workspace} />
 		</section>
 	);

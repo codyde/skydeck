@@ -18,6 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { Fragment, type ReactNode, useState } from "react";
 import { Checklist, isReady } from "./computer-view.tsx";
+import { ComputersCard } from "./computers-view.tsx";
 import { ComputerKind, SpaceSessions, VoicePage } from "./contract.ts";
 import frost from "./frost.module.css";
 import { Button } from "./frost-button.tsx";
@@ -28,16 +29,13 @@ import { useOwnFonts } from "./own-fonts.ts";
 import { Preferences } from "./preferences.tsx";
 import { dayOf } from "./recaps.ts";
 import { RemoteNeeds } from "./remote-view.tsx";
-import { PERSONS_OWN } from "./risk.ts";
 import { openSettings } from "./settings.tsx";
 import { isStandIn } from "./titles.ts";
 
 const READ = [
 	"paused",
-	"apps",
 	"shot",
 	"activity",
-	"full",
 	"voice",
 	"voiceNote",
 	"setup",
@@ -84,13 +82,15 @@ function Deck({
 	readonly computer: IdOf<typeof ComputerKind>;
 	readonly workspace: WorkspaceViewProps["workspace"];
 }) {
-	const { apps, shot, activity, full, setup, recaps, preferences, host, remote, system } = held.data;
+	const { shot, activity, setup, recaps, preferences, host, remote, system } = held.data;
 	const elsewhere = host !== "";
 	const { edit } = held.can;
 	const editing = useAction(held);
 	const links = useLinks();
 	const { t } = useMessages(messages);
 	const voice = useHeld(VoicePage, NOWHERE, VOICE);
+	// Until the Mac is ready that is all there is to do.
+	const settingUp = !elsewhere && !isReady(setup) && setup.driver !== "unknown";
 	const live = !elsewhere && voice.kind === "ready" && voice.held.data.live;
 	return (
 		<div
@@ -114,60 +114,45 @@ function Deck({
 					<ErrorLine text={editing.error} />
 				</div>
 			)}
-			<div className={styles.body}>
-				<Sessions elsewhere={elsewhere} live={live} recaps={recaps} workspace={workspace} />
-				{shot !== null && (
-					<figure className={`${frost.card} ${styles.window}`}>
-						<h2 className={frost.bar}>
-							{t("homeLast")}
-							{live && <span className={`${frost.state} ${frost.on}`}>{t("homeLiveState")}</span>}
-						</h2>
-						<div className={styles.stage}>
-							<div className={styles.frame}>
-								<img alt={t("screenshot", shot.app)} src={`data:image/jpeg;base64,${shot.image}`} />
-								{shot.mark !== null && (
-									<span
-										className={styles.ring}
-										style={{ left: `${shot.mark.x * 100}%`, top: `${shot.mark.y * 100}%` }}
-									/>
-								)}
-							</div>
-						</div>
-						<figcaption className={styles.caption}>
-							{shot.title === "" ? shot.app : `${shot.app}, ${shot.title}`}
-							{activity[0] !== undefined && ` · ${timeOf(activity[0].at)}`}
-						</figcaption>
-					</figure>
-				)}
-			</div>
-			<div className={styles.below}>
-				<Preferences edit={edit} elsewhere={elsewhere} preferences={preferences} />
-			</div>
-			<div className={styles.foot}>
-				<span>
-					{full
-						? t(elsewhere ? "remoteFull" : "homeFull")
-						: elsewhere
-							? t("remoteAsks")
-							: t(
-									"homeApps",
-									apps.map(({ name }) => name),
-								)}
-				</span>
-				{elsewhere && !full && edit !== undefined && (
-					<Button
-						data-skydeck-stop-asking
-						onClick={() => editing.run((ctx) => edit.setFull({ full: true }, ctx))}
-						pending={editing.pending}
-						title={PERSONS_OWN}
-					>
-						{t("remoteStopAsking")}
-					</Button>
-				)}
-				<a className={frost.button} href={links.href({ kind: "thing", workspace, thing: computer })}>
-					{t("activity")}
-				</a>
-			</div>
+			{!settingUp && (
+				<>
+					<ComputersCard />
+					<div className={`${styles.body} ${styles.below}`}>
+						<Sessions elsewhere={elsewhere} live={live} recaps={recaps} workspace={workspace} />
+						{shot !== null && (
+							<figure className={`${frost.card} ${styles.window}`}>
+								<h2 className={frost.bar}>
+									{t("homeLast")}
+									{live && <span className={`${frost.state} ${frost.on}`}>{t("homeLiveState")}</span>}
+								</h2>
+								<div className={styles.stage}>
+									<div className={styles.frame}>
+										<img alt={t("screenshot", shot.app)} src={`data:image/jpeg;base64,${shot.image}`} />
+										{shot.mark !== null && (
+											<span
+												className={styles.ring}
+												style={{ left: `${shot.mark.x * 100}%`, top: `${shot.mark.y * 100}%` }}
+											/>
+										)}
+									</div>
+								</div>
+								<figcaption className={styles.caption}>
+									{shot.title === "" ? shot.app : `${shot.app}, ${shot.title}`}
+									{activity[0] !== undefined && ` · ${timeOf(activity[0].at)}`}
+								</figcaption>
+							</figure>
+						)}
+					</div>
+					<div className={styles.below}>
+						<Preferences edit={edit} elsewhere={elsewhere} preferences={preferences} />
+					</div>
+					<div className={styles.foot}>
+						<a className={frost.button} href={links.href({ kind: "thing", workspace, thing: computer })}>
+							{t("activity")}
+						</a>
+					</div>
+				</>
+			)}
 		</div>
 	);
 }
@@ -320,6 +305,7 @@ function Sessions({
 				<div className={styles.empty}>
 					<h3>{t("homeFirst")}</h3>
 					<p className={styles.note}>{t(elsewhere ? "remoteFirstNote" : "homeFirstNote")}</p>
+					<p className={styles.note}>{t("homeTry")}</p>
 				</div>
 			)}
 			{days.map(({ day, rows }) => (
