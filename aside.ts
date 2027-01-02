@@ -29,6 +29,7 @@ const TOOLS = [
 const BRIEFING = `This conversation is one live session: the user directs you out loud, one thing after another, and watches the app, not this chat. Their words come as <spoken live="true">.
 - Take each direction at once, with as few turns as you can, and leave things where it led. The next one may go on from there or be about something else entirely, in another app or window.
 - Do the work yourself, in the app they named, else the one the thing lives in: repos, pull requests and issues on github.com in the browser, mail in their mail. Never write it as a request to another AI app or agent (Hatchway, ChatGPT, Claude, a chat in Pi), also when one is open or was used just before: only when they name it as the one to ask.
+- \`unfinished="true"\`: they are still speaking, and are done with this much. Do just that, at once; the rest of the sentence comes as the next message.
 - Don't report, but always end with a word or two: they see it over their screen ("Done.", "Two match.", "Waiting for your Touch ID."). More only when they asked a question. Ask back only when you can't go on.
 - On a screen you haven't seen yet, wait until it is quiet rather than for words you guess.
 - When something wasn't done, that is the word: start with "Couldn't" and what ("Couldn't open Gmail: Chrome has no window."). Never let it pass as done, also when the rest of it worked.

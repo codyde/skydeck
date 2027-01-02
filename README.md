@@ -66,7 +66,7 @@ The Deck is the dark strip that hangs from the menu bar while Skydeck listens or
 
 - **What it sees leaves your Mac.** Pictures and text of the windows it uses go to the model provider you use in Pi.
 - **It asks before risky steps**, such as sending, buying and deleting. **Full control** turns that off, for every app. Leave it off until you trust it.
-- **Some apps are always off limits:** password managers, System Settings and Keychain Access. Pi itself is too, unless you turn on **Steer Pi**.
+- **Some apps are always off limits:** password managers, Keychain Access, and the privacy, security and account pages of System Settings. Pi itself is too, unless you turn on **Steer Pi**.
 - **It isn't a sandbox.** An agent that can run commands on your Mac can get around these limits. See [safety](docs/safety.md).
 
 ## Help

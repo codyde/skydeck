@@ -16,7 +16,7 @@ It is in the **⋯** menu beside **+ New**, not under **+ New** itself. If it is
 
 - Check that the Computer doesn't say **Stopped**. If it does, click **Resume**.
 - Check that the app is under **Allowed apps**, or tell the agent to ask for it.
-- Password managers, System Settings, Keychain Access and Pi can't be allowed.
+- Password managers, Keychain Access and Pi can't be allowed, nor the privacy, security and account pages of System Settings.
 - If it often clicks the wrong thing, try a model that can see pictures.
 - If a model on your own computer is slow to begin each request, see whether its server keeps earlier prompts in memory (a "prompt cache" or "prefix cache"), and let it keep more of them. An agent sends many short requests, and with few kept it reads its instructions anew each time.
 

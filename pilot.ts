@@ -56,6 +56,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { askOfApp, askOfSteps, type DeckAsk } from "./asks.ts";
+import { finished, restOf } from "./clauses.ts";
 import {
 	type Ahead,
 	AllowApp,
@@ -81,7 +82,7 @@ import { forgets, replaces, saysOutright } from "./preferences.ts";
 import { firstLine, lastRecap } from "./recaps.ts";
 import { type Failure, refusalOf } from "./refusals.ts";
 import { PI } from "./risk.ts";
-import { appSaid, mayOpen, scoutAsk, scoutStep, siteSaid } from "./scout.ts";
+import { appSaid, isOnly, mayOpen, scoutAsk, scoutStep, siteMeant, siteSaid } from "./scout.ts";
 import { isHost, runOn } from "./ssh.ts";
 import { isStandIn, standIn, titleAsk } from "./titles.ts";
 import { mended, type OwnWords, ownWords, vocabulary } from "./words.ts";
@@ -150,7 +151,7 @@ const SEND_MS = 90_000;
 const GET_READY =
 	"Getting ready: there is nothing to do yet, so use no tools and answer only “…”. What the user says comes next.";
 /** How long they pause after an app's name until it is all they meant to say of it. */
-const PAUSE_MS = 450;
+const PAUSE_MS = 300;
 /** How long a person's first words wait at most for a model to get ready. */
 const WARM_MS = 15_000;
 /** How long nothing new on the Deck is no worry yet. */
@@ -945,6 +946,85 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 		/** Whether Pi was in front as they began to speak, or came there since. */
 		const inPi = () => speech?.ahead?.app === PI.name;
 
+		/** The browser last seen in front. */
+		let browsed = "";
+
+		/** What of the sentence they are in was handed to the agent already, and what looked finished at the last word. */
+		let handed = "";
+		let about = "";
+		let handing: Promise<void> = Promise.resolve();
+		/** Hands on what they are done asking for while they go on: in a live session, with its agent ready. */
+		const handOn = (words: string) => {
+			const part = finished(words);
+			// Heard the same twice: a word may still change as the next comes.
+			const steady = part !== "" && part === about;
+			about = part;
+			if (!steady || !live || aside === undefined || aside.refused === true) return;
+			const next = restOf(part, handed);
+			if (next === undefined || next === "") return;
+			const [now, mine, had] = [voice.value, aside, handed];
+			if (now === null) return;
+			handed = part;
+			const before = stops;
+			handing = handing.then(async () => {
+				const conversation = await mine.opening;
+				await mine.warming;
+				if (conversation === undefined || mine.refused === true || stops !== before) {
+					handed = had;
+					return;
+				}
+				sending += 1;
+				try {
+					const opened = await settle();
+					mine.directions += had === "" ? 1 : 0;
+					direction = { at: Date.now(), stepped: false };
+					await direct(
+						now,
+						{ session: await sessionFor(now), conversation },
+						next,
+						opened,
+						' live="true" unfinished="true"',
+					);
+					log("ahead: a part of it sent");
+				} catch (error) {
+					handed = had;
+					log(`ahead: a part not sent: ${why(error)}`);
+				} finally {
+					sending -= 1;
+				}
+			});
+		};
+
+		/** Sends what they said as theirs, and follows what comes of it. */
+		const direct = async (
+			now: Voice,
+			target: Target,
+			words: string,
+			more: string,
+			how: string,
+			stay = true,
+			typed = false,
+		) => {
+			const { session } = target;
+			const old = (await failureAt(target).catch(() => null))?.id ?? "";
+			await asServer(async (ctx) => {
+				// Asked at each send: the person may have lost the session since they turned voice on.
+				if (!(await maySend(session, now.person, ctx))) throw new Error("the person may not write in the session");
+				await (await ctx.get(SessionControl, { session })).send(
+					{
+						...at(target),
+						text: `<spoken${how}>${words.replaceAll("<", "&lt;")}</spoken>${more}`,
+						author: { kind: "person", person: now.person, name: now.name },
+						entry: { kind: Spoken.kind, data: typed ? { text: words, typed } : { text: words } },
+						requestId: randomUUID(),
+						whenBusy: "steer",
+					},
+					ctx,
+				);
+			});
+			void follow(target, true, stay, old);
+		};
+
 		const advance = (mine: Speech, now: Voice) => {
 			if (mine.over || mine.running !== undefined) return;
 			mine.running = ahead(mine, now)
@@ -966,7 +1046,9 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 		const ahead = async (mine: Speech, now: Voice): Promise<void> => {
 			// Not before the window in front was read (`begin`).
 			while (!mine.over && !busy() && mine.apps.length > 0) {
-				const heard = appSaid(mine.words, mine.apps);
+				const heard = appSaid(mine.words, mine.apps, (name) =>
+					isOnly(name, [...shown, ...(mine.ahead?.items ?? [])]),
+				);
 				if (heard !== undefined && !heard.sure && !mine.opened.has(heard.name)) {
 					// "Open Lighthouse" may go on to "boxes": opened once they pause there.
 					const so = mine.words;
@@ -986,7 +1068,19 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					continue;
 				}
 				const { words } = mine;
-				const site = mine.ahead?.browser === true ? siteSaid(words) : undefined;
+				if (mine.ahead?.browser === true) browsed = mine.ahead.app;
+				const site = mine.ahead?.browser === true ? siteSaid(words) : siteMeant(words, mine.apps);
+				if (site !== undefined && mine.ahead?.browser !== true && !mine.opened.has(site)) {
+					// In the browser they used last: none known, and the agent opens it.
+					const app = browsed;
+					if (app === "" || !mayOpen(words)) return;
+					mine.opened.add(app);
+					mine.ahead = await acting(mine, () =>
+						asServer(async (ctx) => (await ctx.get(Work, { computer: now.computer })).glance({ app }, ctx)),
+					);
+					if (!mine.ahead.browser) return;
+					continue;
+				}
 				if (site !== undefined && !mine.opened.has(site)) {
 					mine.opened.add(site);
 					mine.ahead = await acting(mine, () =>
@@ -1076,19 +1170,34 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			recently = [...recently, lastSaid].slice(-3);
 			direction = { at: Date.now(), stepped: false };
 			if (directed)
+				// The rest of a sentence under way adds to it: nothing of it is cut short.
 				void asServer(async (ctx) =>
-					(await ctx.get(Work, { computer: now.computer })).hurry({ said: words }, ctx),
+					(await ctx.get(Work, { computer: now.computer })).hurry({ said: words, cut: handed === "" }, ctx),
 				).catch(() => undefined);
 			if (directed) {
 				// Refused before: they may have chosen another meanwhile, or paid.
 				if (aside?.refused === true) endAside();
 				aside ??= openAside(sessionFor(now));
-				aside.directions += 1;
+				if (handed === "") aside.directions += 1;
 				if (aside.said.length < 60) aside.said.push(words.slice(0, 300));
 			}
 			const mine = directed ? aside : undefined;
 			sending += 1;
 			try {
+				// What they were done with was handed on while they spoke: this is the rest of it.
+				await handing;
+				const had = handed;
+				handed = "";
+				about = "";
+				const left = restOf(words, had);
+				if (left === "") return;
+				const text = left ?? words;
+				const known =
+					had === ""
+						? ""
+						: left === undefined
+							? `\n(You have the beginning of this already: “${had.replaceAll("<", "&lt;")}”. Do what is new in it.)`
+							: "\n(The rest of the sentence you are at work on.)";
 				const opened = await settle();
 				const conversation = await mine?.opening;
 				await mine?.warming;
@@ -1106,29 +1215,13 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					...(conversation === undefined ? {} : { conversation }),
 				};
 				const session = target.session;
-				const old = (await failureAt(target).catch(() => null))?.id ?? "";
-				await asServer(async (ctx) => {
-					// Asked at each send: the person may have lost the session since they turned voice on.
-					if (!(await maySend(session, now.person, ctx)))
-						throw new Error("the person may not write in the session");
-					await (await ctx.get(SessionControl, { session })).send(
-						{
-							...at(target),
-							text: `<spoken${directed ? ' live="true"' : ""}${typed ? ' typed="true"' : ""}>${words.replaceAll("<", "&lt;")}</spoken>${opened}`,
-							author: { kind: "person", person: now.person, name: now.name },
-							entry: { kind: Spoken.kind, data: typed ? { text: words, typed } : { text: words } },
-							requestId: randomUUID(),
-							whenBusy: "steer",
-						},
-						ctx,
-					);
-				});
+				const how = `${directed ? ' live="true"' : ""}${typed ? ' typed="true"' : ""}`;
+				await direct(now, target, text, `${known}${opened}`, how, directed, typed);
 				log(`sent${opened === "" ? "" : ", with what was opened ahead"}`);
 				used(session);
 				// At once by its first words, so it never stands there as a time.
 				if (thread?.session === session && thread.name === "") void entitle(session, [words], "");
 				if (!directed && now.space !== undefined) show.set({ session, count: show.value.count + 1 });
-				void follow(target, true, directed, old);
 			} catch (error) {
 				log(`not sent: ${why(error)}`);
 				tell({
@@ -1143,6 +1236,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 		};
 
 		const forget = () => {
+			handed = "";
+			about = "";
 			if (speech !== undefined) speech.over = true;
 			speech = undefined;
 		};
@@ -1201,12 +1296,15 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				log(follows.size > 0 ? "listening, a run under way" : "listening");
 				begin();
 			} else if (message.type === "heard" && typeof message.text === "string") {
-				// The run that held the screen may have ended since they began.
-				if (speech === undefined && !busy()) begin();
-				if (speech === undefined || voice.value === null) return;
+				if (voice.value === null) return;
+				const words = mended(message.text.slice(0, 2_000), shown, own, inPi());
 				// Its conversation is opened while they still say the first thing.
 				if (live) aside ??= openAside(sessionFor(voice.value));
-				speech.words = mended(message.text.slice(0, 2_000), shown, own, inPi());
+				handOn(words);
+				// The run that held the screen may have ended since they began.
+				if (speech === undefined && !busy()) begin();
+				if (speech === undefined) return;
+				speech.words = restOf(words, handed) ?? words;
 				advance(speech, voice.value);
 			} else if (message.type === "live") {
 				setLive(message.on === true);

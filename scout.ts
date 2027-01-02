@@ -7,7 +7,7 @@ import type { Box, Elements } from "./screen.ts";
 
 /** Words of a control that may do more than open: never offered, never clicked ahead. Beyond `RISKY`. */
 const MORE =
-	/^(go )?(back|forward|previous|next|undo)\b|\b(new|create|add|start|stop|run|save|close|quit|mark|clear|archive|pin|unpin|mute|join|leave|follow|like|star|turn|toggle|enable|disable|sync|upload|download|import|export|record|copy|cut|paste|undo|redo|edit|rename|move|connect|reconnect|disconnect|sign in|log ?in|resume|pause|play|retry|refresh|reload|kill|collapse|expand|hide|dismiss|cancel|done|ok|yes|no|unread|attach|insert|switch|select|check|apply|update|upgrade|print|dictate|microphone|camera)\b/i;
+	/^(go )?(live|back|forward|previous|next|undo)\b|\b(new|create|add|fork|clone|unlock|start|stop|run|save|close|quit|mark|clear|archive|pin|unpin|mute|join|leave|follow|like|star|turn|toggle|enable|disable|sync|upload|download|import|export|record|copy|cut|paste|undo|redo|edit|rename|move|connect|reconnect|disconnect|sign in|log ?in|resume|pause|play|retry|refresh|reload|kill|collapse|expand|hide|dismiss|cancel|done|ok|yes|no|unread|attach|insert|switch|select|check|apply|update|upgrade|print|dictate|microphone|camera)\b/i;
 
 /** Roles that open what they name. */
 const OPENS = /^AX(Button|Link|Row|Cell|StaticText|Tab|RadioButton|OutlineRow)$/;
@@ -69,6 +69,8 @@ const OPEN = /\b(?:open|launch|pull up|bring up|switch|start up|fire up|use)\b/g
 const SHOW = /\b(?:show|go|jump|head|check|look)\b/gi;
 /** At the start of what they ask, where it is to be done: "in Notes, find …". Later on it is only said of something. */
 const WHERE = /(?:^|[.,;?!]\s*|\b(?:and|then|now|so|ok(?:ay)?|please|um|uh|hey)\s+)(?:in|on|using)\b/gi;
+/** The same further on, for a name that can only be the app. */
+const ANYWHERE = /\b(?:in|on|using)\b/gi;
 const FILLER = new Set([
 	"up",
 	"me",
@@ -92,11 +94,22 @@ const NOT = /\b(?:don.?t|do not|not|never|without|instead of|stop)\W+(?:\w+\W+){
 const AFTER =
 	/^(?:app|application|desktop|window|program|and|then|for|to|from|so|please|now|again|first|real|quick(?:ly)?|next|but|or|because|if|when|where|while|with|in|on|at|is|i|i'm|im|i'd|we|you|can|could|would|let|let's|lets|it|there|here|the|my|a|an|go|find|look|click|show|open|scroll|search|check|see|read|tell|play|type|bring|take|start|make|create|press|select|no|wait|um|uh|ok|okay|outside|beside|behind|over|under|next to|which|that)$/i;
 
+/** Whether `name` is an app's alone: nothing in `seen` has it in a longer name ("Lighthouse theme", "lighthouse-web"). */
+export const isOnly = (name: string, seen: readonly string[]): boolean => {
+	const word = name.toLowerCase();
+	return !seen.some((each) => each.toLowerCase().includes(word) && squeeze(each) !== squeeze(name));
+};
+
 /** An app the words say to open; `sure`: no word to come can make it another thing. */
 export type AppSaid = { readonly name: string; readonly sure: boolean };
 
 /** The app the words last say to open or look in, of `apps`' names; undefined: none yet. */
-export function appSaid(said: string, apps: readonly string[]): AppSaid | undefined {
+export function appSaid(
+	said: string,
+	apps: readonly string[],
+	/** Whether nothing else they may mean has this name in it: then the name is the app, whatever comes after it. */
+	only: (name: string) => boolean = () => false,
+): AppSaid | undefined {
 	const names = new Map<string, string>();
 	for (const name of apps) {
 		names.set(squeeze(name), name);
@@ -109,6 +122,7 @@ export function appSaid(said: string, apps: readonly string[]): AppSaid | undefi
 		[OPEN, true],
 		[SHOW, false],
 		[WHERE, true],
+		[ANYWHERE, false],
 	] as const) {
 		for (const verb of said.matchAll(words)) {
 			if (NOT.test(said.slice(0, verb.index))) continue;
@@ -127,9 +141,16 @@ export function appSaid(said: string, apps: readonly string[]): AppSaid | undefi
 				// A name that ends its clause is the whole of it; a name with an ending ("lighthouse.run") is a site's.
 				const ends = /[,;:!?.]$/.test(spoken.at(-1) ?? "");
 				if (/['’]s$/i.test(spoken.at(-1) ?? "")) break;
-				if (next !== undefined && !ends && !AFTER.test(next.replaceAll(/[^\p{L}'’]/gu, "").replace("’", "'")))
+				const clear = only(name);
+				if (words === ANYWHERE && !clear) break;
+				if (
+					!clear &&
+					next !== undefined &&
+					!ends &&
+					!AFTER.test(next.replaceAll(/[^\p{L}'’]/gu, "").replace("’", "'"))
+				)
 					break;
-				const sure = next !== undefined || ends;
+				const sure = clear || next !== undefined || ends;
 				if ((whole || sure) && (last === undefined || verb.index >= last.at)) last = { name, sure, at: verb.index };
 				break;
 			}
@@ -232,6 +253,19 @@ export function siteSaid(said: string): string | undefined {
 			(one === "google" && after.length < 3 ? last : (SITES[one] ?? last));
 	}
 	return last;
+}
+
+/** The site they name outright, by its ending or after "go to": enough to open a browser for. */
+export function siteMeant(said: string, apps: readonly string[]): string | undefined {
+	const site = siteSaid(said);
+	if (site === undefined) return undefined;
+	const words = squeeze(said.replaceAll(/\s+dot\s+/gi, "."));
+	if (words.includes(squeeze(site))) return site;
+	const name = Object.entries(SITES).find(([, host]) => host === site)?.[0] ?? "";
+	return /\b(?:go to|navigate to|visit|open up|open|pull up|bring up)\b/i.test(said) &&
+		!apps.some((app) => squeeze(app) === name)
+		? site
+		: undefined;
 }
 
 /** A site by its host alone: never a path or a query, which could do or tell something. */
