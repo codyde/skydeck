@@ -193,7 +193,7 @@ struct DeckView: View {
 				Text(card.mood == .listening ? newest(card.main) : card.main)
 					.font(Face.sans(14))
 					.foregroundStyle(Color(frost.fg))
-					.lineLimit(card.mood == .listening || card.mood == .problem ? 2 : 1)
+					.lineLimit(card.mood == .listening || card.mood == .problem || card.mood == .done ? 2 : 1)
 				if !card.below.isEmpty { quiet(card.below) }
 			}
 		}

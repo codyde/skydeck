@@ -572,3 +572,39 @@ it("takes a number without a view for what it was in the window it showed last",
 	const { report } = await desk.run({ app: "Notes", steps: [{ do: "click", on: 6 }] });
 	assert.match(report, /click “Drafts”: sent/);
 });
+
+it("waits while the person is at the Mac, goes on after, and never types where they left the keyboard", async () => {
+	settings.ask = "never";
+	hud.connect(() => undefined);
+	hud.hello("0.32.0");
+	try {
+		const { view } = await desk.see({ app: "Notes" });
+		hud.hand(true);
+		setTimeout(() => hud.hand(false), 500);
+		const began = Date.now();
+		const { report } = await desk.run({ view, steps: [SAVE, { do: "type", on: 3, text: "hi" }] });
+		assert.ok(Date.now() - began >= 480);
+		assert.match(
+			report,
+			/\(The user used the computer themselves for 1 s here\.\)\n1\. click “Save”: sent\n2\. type/,
+		);
+		driver.onSend = () => {
+			driver.onSend = () => undefined;
+			hud.hand(true);
+			setTimeout(() => hud.hand(false), 200);
+		};
+		const clicks = () => driver.sent.filter((each) => each.startsWith("click")).length;
+		const before = clicks();
+		const second = await desk.run({ app: "Notes", steps: [SAVE, { do: "key", key: "tab" }] });
+		assert.match(second.report, /2\. not done: look where the keyboard goes now/);
+		assert.equal(clicks(), before + 1);
+		hud.hand(true);
+		const stopped = desk.run({ app: "Notes", steps: [SAVE] });
+		setTimeout(() => {
+			settings.paused = true;
+		}, 150);
+		assert.match((await stopped).report, /a person pressed Stop/);
+	} finally {
+		hud.connect(undefined);
+	}
+});

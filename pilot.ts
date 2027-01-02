@@ -148,6 +148,9 @@ const FRESH =
 	/^(?:please )?(?:(?:start|open|begin|make)(?: up)? )?(?:a )?(?:new|fresh) (?:live session|skydeck (?:thread|session))[.!]?$/i;
 /** How long after they said it a send to a chat still is what they asked for. */
 const SEND_MS = 90_000;
+/** What closes an answer on the screen: said of it by name, as "close that" may mean a window. */
+const PUT_AWAY =
+	/^(?:(?:ok(?:ay)?|thanks|thank you|please|you can)[,.]? )*(?:close|clear|hide|dismiss|remove|put away) (?:the |that |this |your )?(?:answer|card|note|message)(?: please| now)?[.!]?$/i;
 const GET_READY =
 	"Getting ready: there is nothing to do yet, so use no tools and answer only “…”. What the user says comes next.";
 /** How long they pause after an app's name until it is all they meant to say of it. */
@@ -548,6 +551,12 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 						const { word, missed } =
 							target.conversation === undefined ? { word: "", missed: false } : inAWord(answer?.text ?? "");
 						if (missed) log("it says something wasn't done");
+						const whole = target.conversation === undefined || !hud.cards ? "" : cardOf(answer?.text ?? "");
+						if (whole !== "") {
+							answering = true;
+							tell({ type: "answer", text: whole, top: lastSaid.words.slice(0, 200) });
+							log("an answer on the screen");
+						}
 						if (word !== "")
 							tell({ type: "status", mood: missed ? "problem" : "done", text: word, for: missed ? 12 : 5 });
 						else tell({ type: "idle" });
@@ -1169,6 +1178,8 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 
 		/** What they said last: a send to another chat has to be what they just asked for. */
 		let lastSaid = { words: "", at: 0 };
+		/** Whether an answer stands on their screen. */
+		let answering = false;
 		/** What they said lately, oldest first: one wish may come in two directions. */
 		let recently: { readonly words: string; readonly at: number }[] = [];
 		const said = async (words: string, typed = false) => {
@@ -1182,6 +1193,12 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 				endAside();
 				void sessionFor(now, true).catch(() => undefined);
 				tell({ type: "status", mood: "done", text: "New live session", for: 3 });
+				return;
+			}
+			if (answering && PUT_AWAY.test(words.trim())) {
+				answering = false;
+				tell({ type: "answer-gone" });
+				tell({ type: "idle" });
 				return;
 			}
 			lastSaid = { words, at: Date.now() };
@@ -1336,6 +1353,11 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					tied.set("");
 					void tidy();
 				}
+			} else if (message.type === "hand") {
+				hud.hand(message.on === true);
+				if (message.on === true) log("they took over");
+			} else if (message.type === "answer-closed") {
+				answering = false;
 			} else if (message.type === "hello") {
 				hud.hello(typeof message.version === "string" ? message.version : "");
 			} else if (message.type === "halt") {
@@ -1729,7 +1751,19 @@ export function inAWord(answer: string): { readonly word: string; readonly misse
 	const miss = sentences.find((each) => MISSED.test(each));
 	if (miss !== undefined) return { word: clipped(miss.replace(/^[-•]\s*/, ""), 90), missed: true };
 	const first = sentences[0] ?? plain;
-	return { word: first.length <= 70 ? first : "Done", missed: false };
+	return { word: first.length <= 70 ? first : plain.length <= 120 ? plain : "Done", missed: false };
+}
+
+/** An answer to be read whole on the screen; `""`: the Deck's own line says all of it. */
+export function cardOf(answer: string): string {
+	const text = answer.trim();
+	const plain = text
+		.replaceAll(/[*_`#>]+/g, "")
+		.replaceAll(/\s+/g, " ")
+		.trim();
+	const laid = /^\s*(?:[-*•]|\d+[.)])\s+\S.*\n\s*(?:[-*•]|\d+[.)])\s+\S/m.test(text);
+	if (plain.length <= 120 && !laid) return "";
+	return text.length > 6_000 ? `${text.slice(0, 6_000)}…` : text;
 }
 
 const why = (error: unknown) => (error instanceof Error ? error.message : String(error));

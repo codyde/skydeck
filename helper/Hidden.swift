@@ -12,6 +12,8 @@ final class Hidden {
 	/// When the person last used the mouse: it isn't taken from a hand that is on it.
 	private var movedAt = Date.distantPast
 	private var monitors: [Any] = []
+	/// A hand's event outside Skydeck's own windows.
+	var onHand: (NSEvent) -> Void = { _ in }
 	private let can: Bool = {
 		let all = UnsafeMutableRawPointer(bitPattern: -2)
 		guard let connection = dlsym(all, "CGSMainConnectionID"), let set = dlsym(all, "CGSSetConnectionProperty") else { return false }
@@ -21,15 +23,16 @@ final class Hidden {
 
 	func watch() {
 		let all: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .scrollWheel]
-		if let made = NSEvent.addGlobalMonitorForEvents(matching: all, handler: { [weak self] in self?.saw($0) }) { monitors.append(made) }
-		if let made = NSEvent.addLocalMonitorForEvents(matching: all, handler: { [weak self] in self?.saw($0); return $0 }) { monitors.append(made) }
+		if let made = NSEvent.addGlobalMonitorForEvents(matching: all, handler: { [weak self] in self?.saw($0, ours: false) }) { monitors.append(made) }
+		if let made = NSEvent.addLocalMonitorForEvents(matching: all, handler: { [weak self] in self?.saw($0, ours: true); return $0 }) { monitors.append(made) }
 	}
 
-	private func saw(_ event: NSEvent) {
+	private func saw(_ event: NSEvent, ours: Bool) {
 		// What a program does with the mouse, the agent's driver too, is no hand on it.
 		guard event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) ?? 0 == 0 else { return }
 		movedAt = Date()
 		show()
+		if !ours { onHand(event) }
 	}
 
 	func hide() {

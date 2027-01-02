@@ -14,6 +14,8 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 	private let rings = Rings()
 	private let pointer = Pointer()
 	private let own = Hidden()
+	private let takeover = Takeover()
+	private let answers = AnswerCard()
 	private let talk = TalkKey()
 	private let escape = EscapeWatch()
 	private var status: NSStatusItem?
@@ -49,6 +51,14 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 	func applicationDidFinishLaunching(_ note: Notification) {
 		hand.watch()
 		own.watch()
+		own.onHand = { [weak self] in self?.takeover.saw($0) }
+		takeover.toUs = { [weak self] in self?.typing == true }
+		takeover.onChange = { [weak self] held in
+			guard let self else { return }
+			self.link.send(["type": "hand", "on": held])
+			if self.doing != nil { self.draw() }
+		}
+		answers.onClosed = { [weak self] in self?.link.send(["type": "answer-closed"]) }
 		// A question is answered with the mouse: theirs stays then.
 		pointer.onShown = { [weak self] shown in if shown, self?.ask == nil { self?.own.hide() } else { self?.own.show() } }
 		deck.model.stop = { [weak self] in self?.stop() }
@@ -74,10 +84,13 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		talk.onUp = { [weak self] in self?.released() }
 		// Once cancels one held message; in a live session apps may need Esc themselves, so only twice counts.
 		escape.onOnce = { [weak self] in if let self, self.ears.listening, !self.live { self.forget() } }
-		escape.onTwice = { [weak self] in self?.stop() }
+		escape.onTwice = { [weak self] in
+			self?.takeover.shortcut()
+			self?.stop()
+		}
 		menu()
 		outline.onSeen = { [weak self] seen in self?.pointer.cover(!seen) }
-		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.26.0"]) }
+		link.onOpen = { [weak self] in self?.link.send(["type": "hello", "version": "0.32.0"]) }
 		link.onClosed = { [weak self] in self?.quiet() }
 		link.onGone = { NSApp.terminate(nil) }
 		link.onMessage = { [weak self] in self?.told($0) }
@@ -106,6 +119,9 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		isolateItem = menu.addItem(withTitle: "Voice Isolation…", action: #selector(isolate), keyEquivalent: "")
 		isolateItem?.target = self
 		menu.addItem(.separator())
+		let yields = menu.addItem(withTitle: "Pause while I use the Mac", action: #selector(toggleYield), keyEquivalent: "")
+		yields.target = self
+		yields.state = takeover.on ? .on : .off
 		menu.delegate = self
 		menu.addItem(withTitle: "Stop the agent", action: #selector(stopFromMenu), keyEquivalent: "").target = self
 		menu.addItem(withTitle: "Turn voice off", action: #selector(off), keyEquivalent: "").target = self
@@ -115,6 +131,10 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 	@objc private func stopFromMenu() { stop() }
 	@objc private func typeFromMenu() { type() }
+	@objc private func toggleYield(_ item: NSMenuItem) {
+		takeover.on.toggle()
+		item.state = takeover.on ? .on : .off
+	}
 	@objc private func toggleFilter(_ item: NSMenuItem) {
 		ears.filters.toggle()
 		item.state = ears.filters ? .on : .off
@@ -144,6 +164,7 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 	// The shortcut
 
 	private func pressed() {
+		takeover.shortcut()
 		if live { return end() }
 		guard !ears.listening else { return }
 		guard ready else {
@@ -380,6 +401,9 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		if ears.listening, !ears.heard.isEmpty {
 			return deck.show(Card(mood: .listening, main: ears.heard, below: aside))
 		}
+		if doing != nil, takeover.held {
+			return deck.show(Card(mood: .waiting, top: request, main: "You have it. I go on when you stop", canStop: true))
+		}
 		if let doing { return deck.show(Card(mood: doing.mood, top: request, main: doing.text, canStop: true)) }
 		if let word, word.until > Date() { return deck.show(Card(mood: word.mood, top: request, main: word.text)) }
 		if live {
@@ -392,7 +416,10 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 		deck.hide()
 	}
 
-	private func rest() { escape.armed = doing != nil || ask != nil || ears.listening }
+	private func rest() {
+		escape.armed = doing != nil || ask != nil || ears.listening
+		if doing != nil || live { takeover.start() } else { takeover.stop() }
+	}
 
 	private func quiet() {
 		live = false
@@ -445,6 +472,10 @@ final class Helper: NSObject, NSApplicationDelegate, NSMenuDelegate {
 			let seconds = message["for"] as? Double ?? 0.3
 			pointer.go(to: CGPoint(x: x, y: top - y), next: on, seconds: seconds)
 		case "press": pointer.press()
+		case "keys": takeover.agent(types: message["on"] as? Bool ?? false)
+		case "answer":
+			answers.show(String((message["text"] as? String ?? "").prefix(8_000)), question: message["top"] as? String ?? "")
+		case "answer-gone": answers.hide()
 		case "window":
 			if let id = message["id"] as? Int { outline.follow(id) }
 		case "ask":

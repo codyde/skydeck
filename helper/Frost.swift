@@ -44,6 +44,10 @@ enum Face {
 	}
 
 	static func sans(_ size: CGFloat) -> Font { own("sans-medium", size).map { Font($0) } ?? .system(size: size, weight: .medium) }
+	/// Heavier than the rest of a line: its own weight where the person's typeface has one.
+	static func strong(_ size: CGFloat) -> Font {
+		(own("sans-bold", size) ?? own("sans-semibold", size)).map { Font($0) } ?? .system(size: size, weight: .bold)
+	}
 	static func mono(_ size: CGFloat, bold: Bool = false) -> Font {
 		own(bold ? "mono-bold" : "mono-regular", size).map { Font($0) }
 			?? .system(size: size, weight: bold ? .bold : .regular, design: .monospaced)

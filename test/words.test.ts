@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { fontsIn } from "../fonts.ts";
 import { openOf, stepOf, stepsOf } from "../loose-steps.ts";
-import { inAWord } from "../pilot.ts";
+import { cardOf, inAWord } from "../pilot.ts";
 import { forgets, isSecret, isYes, preferencesPrompt, replaces, saysOutright } from "../preferences.ts";
 import { dayOf, firstLine, LAST_SESSION, lastRecap } from "../recaps.ts";
 import { isStandIn, standIn, titleOf } from "../titles.ts";
@@ -186,4 +186,17 @@ it("takes what is to be opened beside the steps or as the first of them", () => 
 	assert.deepEqual(openOf({ open: "https://a.com", steps: [click] }), { open: "https://a.com", steps: [click] });
 	assert.deepEqual(openOf({ steps: [{ do: "open", text: "Sound" }, click] }), { open: "Sound", steps: [click] });
 	assert.deepEqual(openOf({ steps: [click] }), { open: undefined, steps: [click] });
+});
+
+it("gives an answer a card when the Deck's line can't hold it", () => {
+	assert.equal(cardOf("Done. The **dashboard** is open."), "");
+	assert.equal(cardOf("…"), "");
+	const list = "Two are running:\n- flint-feed\n- obs-feed";
+	assert.equal(cardOf(list), list);
+	const long = `**About half of it is AI.** ${"It went up because of three agents. ".repeat(6)}`;
+	assert.equal(cardOf(long), long.trim());
+	assert.equal(
+		inAWord("The Pro plan gives you ten hours a week, and the next one up twenty-five of them.").word.length > 70,
+		true,
+	);
 });

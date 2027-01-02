@@ -31,6 +31,10 @@ const line = new Promise<Socket>((resolve) => {
 // Started by macOS: from a terminal it may not ask for the microphone, and ends.
 execFileSync("/usr/bin/open", ["-n", "-g", "-a", process.env.SKYDECK_HELPER ?? "", "--args", "--socket", path]);
 const socket = await line;
+// What the helper takes for a hand on the Mac: the agent's own work never is.
+socket.on("data", (data) => {
+	for (const each of String(data).split("\n")) if (each.includes('"hand"')) console.log(`  HAND ${each}`);
+});
 await new Promise((resolve) => setTimeout(resolve, 1_500));
 hud.connect((message) => {
 	if (message.type === "glide" || message.type === "press")
@@ -50,6 +54,26 @@ try {
 		const { report } = await desk.run({ app: "Calculator", steps });
 		console.log(`${version === "0.25.0" ? "its own pointer" : "the driver's"}: ${Date.now() - at} ms\n${report}`);
 	}
+	hud.hello("0.32.0");
+	hud.tell({ type: "status", mood: "acting", text: "Typing" });
+	const typed = await desk.run({
+		app: "TextEdit",
+		steps: [
+			{ do: "type", text: "The agent types this in front of you. ", front: true },
+			{ do: "key", key: "return", front: true },
+			{ do: "type", text: "And this too." },
+			{ do: "scroll", direction: "down", front: true },
+			{ do: "click", x: 200, y: 200, front: true },
+			{ do: "wait", ms: 600 },
+		],
+	});
+	console.log(typed.report);
+	const answer =
+		"**This is an answer card.**\n\n- It stays until you close it\n- You can move it and copy it\n\nSee [Skydeck](https://github.com/codyde/skydeck).";
+	hud.tell({ type: "answer", text: answer, top: "What is this?" });
+	hud.tell({ type: "status", mood: "done", text: "Here it is", for: 3 });
+	await new Promise((resolve) => setTimeout(resolve, 1_500));
+	execFileSync("/usr/sbin/screencapture", ["-x", process.env.SKYDECK_SHOT ?? "/dev/null"]);
 } finally {
 	socket.write(`${JSON.stringify({ type: "quit" })}\n`);
 	await new Promise((resolve) => setTimeout(resolve, 300));

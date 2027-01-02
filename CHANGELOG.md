@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.32.0]
+
+- **Answers on your screen.** What you ask to know comes as a card under the Deck, whole, with lists and links, where the Deck only had room for "Done". It stays until you close it, say "close the answer", or ask the next thing. Move it, copy it, or open its links.
+- **The agent waits while you use the Mac.** Move the mouse, click, scroll or type, and it stops before its next step, says "You have it", and goes on a moment after you let go, from how you left things. It never types where you moved the keyboard to. Turn it off with **Pause while I use the Mac** in the menu bar. Skydeck only learns that a key went down, never which.
+
 ## [0.31.0]
 
 - **Long live sessions stay fast.** The agent was sent every window it had seen since the session began, each with its picture: after eight minutes of work a thought took 4 seconds instead of 0.7. It now goes by the last few, and looks again when it needs more. What was said and done is all kept.

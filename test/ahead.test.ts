@@ -178,4 +178,27 @@ it("has the small model that looks ahead in a session just made", async (t) => {
 	assert.equal(await times(/ahead: a part of it sent/g), 2, await events());
 	mac.say({ type: "said", text: "look at the list and go to the end of it" });
 	await new Promise((resolve) => setTimeout(resolve, 800));
+
+	// What they asked to know stands on their screen whole, until they close it.
+	const teller = await testModelProvider(
+		server,
+		{ workspace: pi, by: person, name: "Teller", script: ["…", "**Two are running.**\n\n- flint-feed\n- obs-feed"] },
+		context,
+	);
+	const ends = await times(/live session ended/g);
+	mac.say({ type: "live", on: false });
+	await waitFor(async () => ((await times(/live session ended/g)) > ends ? true : undefined));
+	await as(async (ctx) =>
+		(await openThing(workspace, computer, ctx)).setModel!(
+			{ model: { provider: teller, model: "faux-1" as never, thinking: "off" } },
+			ctx,
+		),
+	);
+	mac.say({ type: "hello", version: "0.32.0" });
+	mac.say({ type: "live", on: true });
+	mac.say({ type: "said", text: "what is running" });
+	const card = await mac.until(({ type }) => type === "answer");
+	assert.match(card.text ?? "", /flint-feed\n- obs-feed/);
+	mac.say({ type: "said", text: "close the answer" });
+	await mac.until(({ type }) => type === "answer-gone");
 });

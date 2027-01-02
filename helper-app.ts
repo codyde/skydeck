@@ -10,8 +10,8 @@ import { MEANS, type Means, putApp, run } from "./get-app.ts";
 
 /** `helper/release.sh` writes these two. */
 export const HELPER = {
-	version: "0.26.0",
-	sha256: "371840e691487e0aa02dc6b0c1847922c9c19f3c4af70a2cf1c6a51ed2afff90",
+	version: "0.32.0",
+	sha256: "4a6e2ba0fca26b7cc45bc47ff11d556423102d4167641e9041dda38e82d5ba48",
 };
 
 const urlOf = (version: string) =>

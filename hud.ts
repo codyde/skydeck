@@ -17,6 +17,11 @@ export type HudMessage =
 			readonly next?: { readonly x: number; readonly y: number };
 			readonly for: number;
 	  }
+	/** The agent begins to type, or is done: macOS can't tell its keys from the person's. */
+	| { readonly type: "keys"; readonly on: boolean }
+	/** What it found out, whole, to read on the screen; `top`: what they asked. */
+	| { readonly type: "answer"; readonly text: string; readonly top: string }
+	| { readonly type: "answer-gone" }
 	/** The pointer clicks where it is. */
 	| { readonly type: "press" }
 	| { readonly type: "status"; readonly mood: Mood; readonly text: string; readonly for?: number }
@@ -36,6 +41,10 @@ const screen = { turn: 0, usedAt: 0, pointed: false };
 let sink: ((message: HudMessage) => void) | undefined;
 /** Whether the helper on the line draws the pointer: one from before 0.25 does not. */
 let draws = false;
+/** Whether it shows whole answers: one from 0.32 on. */
+let cards = false;
+/** Whether the person uses the Mac themselves now: the agent waits. */
+let held = false;
 const stops = new Set<() => void>();
 
 export const hud = {
@@ -63,10 +72,21 @@ export const hud = {
 	get glides(): boolean {
 		return sink !== undefined && draws;
 	},
+	get cards(): boolean {
+		return sink !== undefined && cards;
+	},
+	get held(): boolean {
+		return sink !== undefined && held;
+	},
+	/** They took the Mac, or let go of it. */
+	hand(on: boolean): void {
+		held = on;
+	},
 	/** The helper said which version it is. */
 	hello(version: string): void {
 		const [major = 0, minor = 0] = version.split(".").map(Number);
 		draws = major > 0 || minor >= 25;
+		cards = major > 0 || minor >= 32;
 	},
 	tell(message: HudMessage): void {
 		sink?.(message);
@@ -75,6 +95,8 @@ export const hud = {
 	connect(next: typeof sink): void {
 		sink = next;
 		draws = false;
+		cards = false;
+		held = false;
 	},
 	/** `stop` runs at a Stop from the Mac, until the answer is called. */
 	onStop(stop: () => void): () => void {

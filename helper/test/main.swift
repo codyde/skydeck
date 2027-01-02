@@ -77,5 +77,24 @@ check(abs((step.x - bend.at(0.149).x) / 0.002 - half.dx) < 20, "its speed is wha
 let turned = Glide(from: bend.at(0.15), going: half, to: two, next: nil, seconds: 0.3)
 check(near(turned.at(0.001), CGPoint(x: bend.at(0.15).x + half.dx * 0.001, y: bend.at(0.15).y + half.dy * 0.001), 0.2), "sent elsewhere on the way, it turns without a jerk")
 
+// Whose turn it is: the person's while they are at it and a moment after, never for a nudge or the agent's own keys.
+var grip = Grip()
+for step in 0..<4 { grip.moved(by: 6, at: Double(step) * 0.05) }
+check(!grip.holds(at: 0.2), "a nudge is no hand")
+for step in 0..<6 { grip.moved(by: 14, at: 1 + Double(step) * 0.05) }
+check(grip.holds(at: 1.3) && grip.holds(at: 1.9) && !grip.holds(at: 2.2), "a hand on the mouse, until a moment after")
+for step in 0..<20 { grip.moved(by: 5, at: 5 + Double(step)) }
+check(!grip.holds(at: 24.1), "slowly over a long time is none")
+grip.pressed(at: 30)
+check(grip.holds(at: 31.4) && !grip.holds(at: 31.6), "a click")
+grip.agentTypes(from: 40)
+grip.key(at: 40.5)
+check(!grip.holds(at: 40.6), "the agent's own keys")
+grip.agentTyped(at: 41)
+grip.key(at: 41.1)
+check(!grip.holds(at: 41.2), "and their last one")
+grip.key(at: 42)
+check(grip.holds(at: 43.9) && !grip.holds(at: 44.1), "then the person's again")
+
 if failed > 0 { exit(1) }
 print("the helper's checks pass")
