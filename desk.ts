@@ -12,6 +12,7 @@ import { codeOf } from "./events.ts";
 import { LEAD_MS, middle, Way } from "./glide.ts";
 import { hud as deck } from "./hud.ts";
 import { comesLate, everyday, FIRST_PAGE, isSettings, NOT_EVERYDAY, pageAt } from "./pages.ts";
+import { placeOf, placing, screenOf } from "./place.ts";
 import {
 	describe,
 	type Element,
@@ -92,6 +93,16 @@ type Seen = {
 };
 type Read = { readonly seen: Seen; readonly raw: Record<string, unknown>; readonly image: string | undefined };
 
+/** A page of Pi's, by its title. */
+const PI_TITLE = /\bPi Roam\b/i;
+/** Whether a window is Pi's, in its own app or a browser: what is the person's to press there stays theirs. */
+const showsPi = ({ app, window, elements }: Seen): boolean =>
+	isPi(app.bundle) ||
+	(isBrowser(app.bundle) &&
+		(PI_TITLE.test(window.title) ||
+			[...elements.values()].some(({ role, names }) => role === "AXWebArea" && PI_TITLE.test(names[0] ?? ""))));
+const STEER_FIRST =
+	"This page shows Pi, which is off limits until the person turns on “Steer Pi” in Skydeck settings (the gear beside Skydeck in the sidebar).";
 const SHOWS_PI = "This window shows Pi, where approvals are given: agents never see or operate it.";
 const STOPPED = "not done: a person pressed Stop";
 /** How much of a window's text one look gives. */
@@ -109,6 +120,7 @@ const FIND_MS = 4_000;
 const FIND_STILL_MS = 1_500;
 /** The longest one wait takes. */
 const WAIT_MAX_MS = 5_000;
+const UNTIL_QUIET_MS = 10_000;
 /** How long a window that answered a step must stand still before a wait for it is over. */
 const RESTED_MS = 450;
 /** A wait up to this long is only for a window to stand still, whether it answered or not. */
@@ -260,7 +272,7 @@ export class Desk {
 			}
 			const { seen } = await this.#read(before.app, false);
 			// In Pi only where the person lets agents steer it, and never while something there is theirs to answer.
-			if (isPi(before.app.bundle) && "click" in step && [...seen.elements.values()].some(isPersons))
+			if (showsPi(before) && "click" in step && [...seen.elements.values()].some(isPersons))
 				throw new Refused("Pi asks them something.");
 			const taken: Step =
 				"click" in step
@@ -389,6 +401,25 @@ export class Desk {
 				const trace = (failed?: string) => this.#parts.trace?.(asked.do, Date.now() - began, failed);
 				try {
 					if (stopped()) throw new Stopped();
+					const placed = placing(asked);
+					if (placed !== undefined) {
+						this.#hud.tell({ type: "status", mood: "acting", text: capital(words) });
+						await this.#place(placed.where, placed.app, now.app);
+						dirty = true;
+						line(`${words}: done`);
+						this.#note(capital(words), true);
+						trace();
+						continue;
+					}
+					if (asked.do === "until" && asked.find === undefined) {
+						this.#hud.tell({ type: "status", mood: "acting", text: capital(words) });
+						now = await this.#rested(now, base, Math.min(asked.ms ?? 5_000, UNTIL_QUIET_MS), stopped, dirty);
+						dirty = false;
+						line(`${words}: done`);
+						trace();
+						if (this.#hurriedAt > began) break;
+						continue;
+					}
 					if (asked.do === "until") {
 						this.#hud.tell({ type: "status", mood: "acting", text: capital(words) });
 						const { seen, met } = await this.#until(asked, now, base, stopped);
@@ -443,7 +474,7 @@ export class Desk {
 							: args.steps.slice(index + 1).filter(({ on }) => on === undefined),
 					);
 					if (step.do === "wait") {
-						now = await this.#rested(now, base, Math.min(step.ms ?? 500, WAIT_MAX_MS), stopped);
+						now = await this.#rested(now, base, Math.min(step.ms ?? 500, WAIT_MAX_MS), stopped, dirty);
 						dirty = false;
 						line(`${words}: done`);
 						trace();
@@ -726,8 +757,15 @@ export class Desk {
 	}
 
 	/** Reads window `window`; another app's that shows Pi is refused: there the agent could answer its own questions. */
+	/** Pi in another app's window: in a browser it is steered as Pi's own, where the person lets it; else nobody's to see. */
+	#checkPi(app: App, title: string): void {
+		if (isPi(app.bundle) || !PI_TITLE.test(title)) return;
+		if (!isBrowser(app.bundle)) throw new Refused(SHOWS_PI);
+		if (this.#parts.settings().steer !== true) throw new Refused(STEER_FIRST);
+	}
+
 	async #readWindow(app: App, window: Window, picture: boolean, since: Seen | undefined, tries = 0): Promise<Read> {
-		if (!isPi(app.bundle) && /\bPi Roam\b/i.test(window.title)) throw new Refused(SHOWS_PI);
+		this.#checkPi(app, window.title);
 		const { structured: raw, image } = await this.#call("get_window_state", {
 			pid: window.pid,
 			window_id: window.id,
@@ -739,7 +777,7 @@ export class Desk {
 			max_image_dimension: 1280,
 			...(since === undefined ? {} : { since: since.view }),
 		});
-		if (!isPi(app.bundle) && /\bPi Roam\b/i.test(text(raw.window_title))) throw new Refused(SHOWS_PI);
+		this.#checkPi(app, text(raw.window_title));
 		this.#pictured = picture && image !== undefined;
 		const diff = since !== undefined && isDiff(raw);
 		const elements = elementsAfter(diff ? since.elements : undefined, raw);
@@ -835,13 +873,18 @@ export class Desk {
 		// Something was just done, which may still bring it up; else it is there soon, or not at all.
 		const until = Date.now() + (dirty ? FIND_MS : FIND_STILL_MS);
 		let seen = dirty ? (await this.#again(now, base)).seen : now;
+		let since = Date.now();
 		for (;;) {
 			const found = finding(words, seen.elements, seen.frame);
 			if (typeof found !== "string") return { seen, element: found };
 			if (stopped()) throw new Stopped();
-			if (Date.now() > until || found.startsWith("several")) throw new Refused(`${capital(found)}.`);
+			// In a window that stands still it seldom comes later: better said at once than waited for.
+			const still = Date.now() - since > FIND_STILL_MS && !isBusy(seen, now);
+			if (still || Date.now() > until || found.startsWith("several")) throw new Refused(`${capital(found)}.`);
 			await pause(POLL_MS * 2);
-			seen = (await this.#again(seen, base)).seen;
+			const next = (await this.#again(seen, base)).seen;
+			if (!showSame(seen, next)) since = Date.now();
+			seen = next;
 		}
 	}
 
@@ -855,10 +898,7 @@ export class Desk {
 		let since = Date.now();
 		for (;;) {
 			if (stopped()) throw new Stopped();
-			const met =
-				step.find === undefined
-					? Date.now() - since >= QUIET_MS
-					: says(step.find, last.seen.elements, last.seen.loose) !== (step.gone === true);
+			const met = says(step.find ?? "", last.seen.elements, last.seen.loose) !== (step.gone === true);
 			const over = Date.now() - started >= most || Date.now() - since >= still || this.#hurriedAt > started;
 			if (met || over) return { seen: last.seen, met };
 			await pause(Date.now() - started < 3_000 ? POLL_MS * 2 : 300);
@@ -872,7 +912,14 @@ export class Desk {
 	 * The window once what was done to it has settled: changed since `before`, and still again. The agent says how long at
 	 * most; it can't know how long it takes, and guesses high.
 	 */
-	async #rested(before: Seen, base: Seen, most: number, stopped: () => boolean): Promise<Seen> {
+	async #rested(
+		before: Seen,
+		base: Seen,
+		most: number,
+		stopped: () => boolean,
+		/** Whether a step was taken since `before`: else there is nothing to answer, only to settle. */
+		acted = true,
+	): Promise<Seen> {
 		const started = Date.now();
 		// A window on its way (a page that closes, one just opening) can't be read for a moment: that is no failure of a wait.
 		const read = (now: Seen) => this.#again(now, base).catch(() => undefined);
@@ -885,7 +932,7 @@ export class Desk {
 			seen = next?.seen ?? seen;
 			const took = Date.now() - started;
 			if (took >= most || stopped() || this.#hurriedAt > started) return seen;
-			const answered = most <= WAIT_SHORT_MS || (!showSame(before, seen) && !isBusy(seen, before));
+			const answered = !acted || most <= WAIT_SHORT_MS || (!showSame(before, seen) && !isBusy(seen, before));
 			if (Date.now() - since >= RESTED_MS && (answered || took >= patience)) return seen;
 			await pause(Math.min(POLL_MS * 2, Math.max(0, most - took)));
 		}
@@ -970,6 +1017,28 @@ export class Desk {
 		} catch {
 			return "";
 		}
+	}
+
+	/** Moves a window to a part of its screen: the front one of `name`, or of the app worked in. */
+	async #place(where: string, name: string, worked: App): Promise<void> {
+		const { driver } = this.#parts;
+		if (driver.screens === undefined) throw new Refused("Windows can't be placed on this computer.");
+		const app = name === "" ? worked : await this.#allowedApp(name);
+		const window = await this.#window(app);
+		await this.#raise(window, app);
+		const bounds = async () => {
+			const { structured } = await this.#call("list_windows", { pid: window.pid });
+			const at = rows(structured.windows).find((each) => number(each.window_id) === window.id)?.bounds as
+				| Record<string, unknown>
+				| undefined;
+			return at && { x: number(at.x), y: number(at.y), w: number(at.width), h: number(at.height) };
+		};
+		const now = await bounds();
+		const area = now && screenOf(now, await driver.screens());
+		if (area === undefined) throw new Error("its screen can't be told");
+		const { x, y, w, h } = placeOf(where, area);
+		const frame = { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) };
+		await this.#call("set_window_frame", { pid: window.pid, window_id: window.id, ...frame });
 	}
 
 	async #whole(read: Read, mark: Shot["mark"]): Promise<Look> {
@@ -1218,7 +1287,7 @@ function checkManager(step: Step, seen: Seen): void {
 /** Refuses a step that lacks what it needs, or would put text in a password field. */
 function checkStep(step: Step, seen: Seen): void {
 	checkManager(step, seen);
-	if (isPi(seen.app.bundle)) {
+	if (showsPi(seen)) {
 		const theirs = persons(step, [...seen.elements.values()], seen.partial);
 		if (theirs !== undefined) throw new Refused(theirs);
 	}

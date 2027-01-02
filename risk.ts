@@ -1,6 +1,7 @@
 // Which steps need a person's yes, and how a person reads them. Pure, and cautious where the screen doesn't say what a
 // step does: a click on something without a name, Return, and single-key shortcuts are asked about.
 import type { Ask, Step } from "./contract.ts";
+import { placing } from "./place.ts";
 
 /** An element of a look: what the accessibility tree says of it, its box in the picture's pixels. */
 export type Element = {
@@ -192,8 +193,11 @@ export function describe(step: Step, elements: readonly Element[]): string {
 			return `set ${where} to ${JSON.stringify(step.text ?? "")}`;
 		case "key":
 			return `press ${normalKey(step.key ?? "")}`;
-		case "menu":
+		case "menu": {
+			const placed = placing(step);
+			if (placed !== undefined) return `place ${placed.app === "" ? "the window" : placed.app} ${placed.where}`;
 			return `choose ${(step.path ?? []).join(" › ")}`;
+		}
 		case "scroll":
 			return `scroll ${step.direction ?? "down"}`;
 		case "drag":
@@ -231,6 +235,7 @@ export function riskOf(step: Step, elements: readonly Element[], bundle: string)
 			return key === "return" ? "Return can send or confirm" : `${key} may do something that can't be undone`;
 		}
 		case "menu": {
+			if (placing(step) !== undefined) return undefined;
 			const word = RISKY.exec((step.path ?? []).join(" "))?.[0];
 			return word === undefined ? undefined : `the menu item says “${word}”`;
 		}

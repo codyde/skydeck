@@ -85,7 +85,7 @@ const on = ({ ref }: Held): string => {
 const elsewhere = (host: string) =>
 	`- This computer isn't the user's Mac: it is ${hostName(host)}, a Linux desktop (Omarchy, with Hyprland) reached over SSH. Read "Mac" above as that. Your files and commands are elsewhere, not on it. Its shortcuts use ctrl (ctrl+l, ctrl+t) and there is no menu bar. A window that says nothing of its controls, like a terminal, is worked by its picture with \`x\` and \`y\`. When its screen is locked, only the user unlocks it: say so and stop.`;
 
-const STEER = `- The user lets you operate Pi's own window too (app "Pi"), as one app among the others: open chats and pages, write to agents in them. What you write there goes out in the user's name, so write only what they asked for. "Roam", "my room" and "pie room" are Pi Roam, misheard. Its plug-ins, themes among them, are turned on and off on its Plugins page, not in Settings: press cmd+k, type "Plugins", press return, then use the switch on the plug-in's row. cmd+k finds its other pages, settings and chats too. Never answer Pi's questions for them (Approve, Allow, Yes) or change what you may do: they press those. Your own chat is in that window too: don't write in it.`;
+const STEER = `- The user lets you operate Pi's own window too (app "Pi", or a page of it in a browser, which may be another computer's), as one app among the others: open chats and pages, write to agents in them. What you write there goes out in the user's name, so write only what they asked for. "Roam", "my room" and "pie room" are Pi Roam, misheard. Its plug-ins, themes among them, are turned on and off on its Plugins page, not in Settings: click “Search Pi” in its sidebar, type "Plugins", press return, then use the switch on the plug-in's row. That search finds its other pages, settings and chats too; in Pi's own app cmd+k opens it as well, in a browser it may not. Never answer Pi's questions for them (Approve, Allow, Yes) or change what you may do: they press those. Your own chat is in that window too: don't write in it.`;
 
 type Held = HeldThing<typeof ComputerKind>;
 type Picture = { type: "image"; data: string; mimeType: string };
@@ -207,7 +207,7 @@ function act(held: Held, light: Light) {
 				"looked up when its turn comes) or `x`,`y`. `do` is one of: click (`button`: left or right, `count`: 2 for a double-click), type (`text`; without a target, " +
 				'into the focused field), set (`text`: a pop-up, slider or field\'s whole value), key (`key`: "tab", ' +
 				'"cmd+s"), menu (`path`: ["File", "Export…"]), scroll (`direction`, `amount`), drag (`x`,`y` to `toX`,`toY`), ' +
-				"until (`find` shows, or is `gone`; without `find`, the window is quiet; at most `ms`; it ends early once nothing moves, so wait only for words you have seen there or are sure of), wait (until the window has settled, at most `ms`), point (a " +
+				'until (`find` shows, or is `gone`; without `find`, the window is quiet; at most `ms`; it ends early once nothing moves, so wait only for words you have seen there or are sure of), wait (until the window has settled, at most `ms`), place (moves and sizes a window: `text` is where: "left", "right half", "top right", "left third", "full"; `app`: whose, when not this one\'s), point (a ' +
 				"ring and `text` on the user's screen). It stops at the first step that fails. Risky steps may wait for a " +
 				"person's yes.",
 			parameters: ActParameters,

@@ -6,6 +6,7 @@ import type { App, Ask, Step } from "../contract.ts";
 import { Desk, isStrip } from "../desk.ts";
 import { DriverError } from "../driver.ts";
 import { type HudMessage, hud } from "../hud.ts";
+import { placeStep } from "../place.ts";
 import { type FakeDriver, fakeDriver } from "./fake-driver.ts";
 
 const NOTES = { bundle: "com.apple.Notes", name: "Notes" };
@@ -479,4 +480,67 @@ it("holds back once from an app they only said in another thing's name", async (
 	await desk.see({ app: "Notes" });
 	desk.hurry("find the fleet");
 	await desk.see({ app: "Mail" });
+});
+
+it("steers Pi in a browser as in its own app: only when let, and never what is theirs", async () => {
+	settings = { ...settings, full: true, steer: false };
+	driver.title = "Pi Roam · Studio - Google Chrome";
+	await assert.rejects(desk.see({ app: "Google Chrome" }), /Steer Pi/);
+	settings.steer = true;
+	const { view } = await desk.see({ app: "Google Chrome" });
+	assert.match((await desk.run({ view, steps: [SAVE] })).report, /sent/);
+	for (const label of ["Approve", "Allow", "Turn on full control"]) {
+		driver.extra = [{ label }];
+		const at = (await desk.see({ app: "Google Chrome" })).view;
+		await assert.rejects(desk.run({ view: at, steps: [{ do: "click", on: 5 }] }), /Only a person/, label);
+		await assert.rejects(desk.run({ view: at, steps: [{ do: "key", key: "return" }] }), /only a person/, label);
+	}
+	// Any other page may have an Allow of its own.
+	driver.title = "Cookies - Google Chrome";
+	const { view: other } = await desk.see({ app: "Google Chrome" });
+	assert.match((await desk.run({ view: other, steps: [{ do: "click", on: 5 }] })).report, /sent/);
+	// Nor in an app that is no browser.
+	driver.title = "Pi Roam";
+	await assert.rejects(desk.see({ app: "Notes" }), /shows Pi/);
+});
+
+it("places a window by the words for where, and another app's in the same go", async () => {
+	settings.full = true;
+	driver.screens = async () => [{ x: 0, y: 30, w: 1400, h: 800 }];
+	const frames: object[] = [];
+	const call = driver.call.bind(driver);
+	driver.call = async (tool, args) => {
+		if (tool === "set_window_frame") {
+			frames.push(args);
+			return { structured: {}, text: "", image: undefined };
+		}
+		const answer = await call(tool, args);
+		if (tool !== "list_windows") return answer;
+		const windows = (answer.structured.windows as object[]).map((each) => ({
+			...each,
+			bounds: { x: 10, y: 40, width: 500, height: 400 },
+		}));
+		return { ...answer, structured: { windows } };
+	};
+	const { report } = await desk.run({
+		app: "Notes",
+		steps: [placeStep("left half", undefined), placeStep("right", "Mail")],
+	});
+	assert.match(report, /1\. place the window left half: done\n2\. place Mail right: done/);
+	assert.deepEqual(
+		frames.map((each) => ({ ...each, session: undefined, pid: undefined, window_id: undefined })),
+		[0, 700].map((x) => ({
+			x,
+			y: 30,
+			width: 700,
+			height: 800,
+			session: undefined,
+			pid: undefined,
+			window_id: undefined,
+		})),
+	);
+	assert.match(
+		(await desk.run({ app: "Notes", steps: [placeStep("nowhere", undefined)] })).report,
+		/FAILED.*no place/,
+	);
 });

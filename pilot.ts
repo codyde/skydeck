@@ -56,7 +56,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { askOfApp, askOfSteps, type DeckAsk } from "./asks.ts";
-import { finished, restOf } from "./clauses.ts";
+import { finished, onlyOpens, restOf, wishes } from "./clauses.ts";
 import {
 	type Ahead,
 	AllowApp,
@@ -82,7 +82,7 @@ import { forgets, replaces, saysOutright } from "./preferences.ts";
 import { firstLine, lastRecap } from "./recaps.ts";
 import { type Failure, refusalOf } from "./refusals.ts";
 import { PI } from "./risk.ts";
-import { appSaid, isOnly, mayOpen, scoutAsk, scoutStep, siteMeant, siteSaid } from "./scout.ts";
+import { appSaid, isNamed, isOnly, mayOpen, scoutAsk, scoutStep, siteMeant, siteSaid } from "./scout.ts";
 import { isHost, runOn } from "./ssh.ts";
 import { isStandIn, standIn, titleAsk } from "./titles.ts";
 import { mended, type OwnWords, ownWords, vocabulary } from "./words.ts";
@@ -137,7 +137,7 @@ const FOLLOW_MS = 400;
 /** How long after its last step in an app a typed request still brings Pi back. */
 const BACK_MS = 60_000;
 /** How long what was begun ahead may take to end once they finished speaking. */
-const SETTLE_MS = 300;
+const SETTLE_MS = 1_500;
 /** How long a live session's last work may still take before it is summed up as it is. */
 const WORK_MS = 15 * 60_000;
 const SUMMARY = `The live session is over. Write its summary for the main chat, for the user and the agent there. One to eight lines, each beginning "- ", of what was done and found, plainly, with the names and numbers that matter. Say what failed. Then a line "- Still open: …" for each thing unfinished or waiting for the user. No codes, passwords or sign-in links, and nothing private they didn't ask about. Nothing but those lines, and no tools.`;
@@ -568,7 +568,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 						asking = undefined;
 					}
 					// The window is another now: what they say next starts from it.
-					if (follows.size === 0) forget();
+					if (follows.size === 0) speech = undefined;
 				}
 			}
 		};
@@ -954,6 +954,20 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 		let about = "";
 		let handing: Promise<void> = Promise.resolve();
 		/** Hands on what they are done asking for while they go on: in a live session, with its agent ready. */
+		/** Sites they were on since Skydeck runs, by the browser's address bar. */
+		const visited = new Set<string>();
+		const goesTo = (host: string) => visited.has(host.replace(/^www\./, ""));
+		const notice = ({ browser, text: shows }: Ahead) => {
+			if (!browser) return;
+			for (const [, host] of shows.matchAll(/= "(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=[/?"])/gi))
+				visited.add(host!.toLowerCase());
+		};
+		/** Whether all that was asked so far was done ahead by itself: then there is nothing in it for the agent. */
+		const isDone = (part: string): boolean => {
+			const mine = speech;
+			if (mine === undefined) return false;
+			return wishes(part).every((wish) => [...mine.opened].some((name) => onlyOpens(wish, name)));
+		};
 		const handOn = (words: string) => {
 			const part = finished(words);
 			// Heard the same twice: a word may still change as the next comes.
@@ -961,7 +975,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			about = part;
 			if (!steady || !live || aside === undefined || aside.refused === true) return;
 			const next = restOf(part, handed);
-			if (next === undefined || next === "") return;
+			if (next === undefined || next === "" || isDone(next)) return;
 			const [now, mine, had] = [voice.value, aside, handed];
 			if (now === null) return;
 			handed = part;
@@ -1068,8 +1082,9 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					continue;
 				}
 				const { words } = mine;
+				if (mine.ahead !== undefined) notice(mine.ahead);
 				if (mine.ahead?.browser === true) browsed = mine.ahead.app;
-				const site = mine.ahead?.browser === true ? siteSaid(words) : siteMeant(words, mine.apps);
+				const site = mine.ahead?.browser === true ? siteSaid(words, goesTo) : siteMeant(words, mine.apps, goesTo);
 				if (site !== undefined && mine.ahead?.browser !== true && !mine.opened.has(site)) {
 					// In the browser they used last: none known, and the agent opens it.
 					const app = browsed;
@@ -1114,6 +1129,7 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					`ahead: the scout ${answer === "" ? "gave no answer" : step === undefined ? "waits" : "names something"} (${since(askedAt)})`,
 				);
 				if (step === undefined || mine.over || busy()) continue;
+				if ("site" in step && !goesTo(step.site) && !isNamed(step.site)) continue;
 				const name =
 					"site" in step
 						? `opened ${step.site}`
@@ -1143,7 +1159,9 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 			mine.over = true;
 			// A thought is let go at once; what is being opened gets a moment, then the agent looks for itself.
 			if (mine.acting) await Promise.race([mine.running, wait(SETTLE_MS)]);
-			if (mine.acting || mine.ahead === undefined) return "";
+			if (mine.acting)
+				return "\n(Something you began to open while they spoke is still coming up: give `app`, not a view from before.)";
+			if (mine.ahead === undefined) return "";
 			const { view, app, title } = mine.ahead;
 			const text = live && aside?.slow === true ? mine.ahead.text.slice(0, LIGHT_TEXT) : mine.ahead.text;
 			return `\n<ahead>\n${mine.done.length === 0 ? "They spoke with this window in front:" : `While they spoke you ${mine.done.join(", then ")}. The window now:`}\nview ${view} · ${app} · ${title}\n${text}\n</ahead>`;

@@ -56,6 +56,10 @@ it("takes a name that can only be the app at once, and one that may be more with
 	assert.equal(siteMeant("go to railway.com and", []), "railway.com");
 	assert.equal(siteMeant("open gmail and", []), "mail.google.com");
 	assert.equal(siteMeant("check linear and", ["Linear"]), undefined);
+	const known = (host: string) => host === "example.com";
+	assert.equal(siteSaid("go to example.com and", known), "example.com");
+	assert.equal(siteSaid("go to radius.erindale.com and", known), undefined, "never an address nobody knows");
+	assert.equal(siteSaid("go to railway.com and", known), "railway.com");
 });
 
 it("opens nothing for an app only mentioned, half named, or refused", () => {

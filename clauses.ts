@@ -18,13 +18,48 @@ const HELD = /\b(?:don.?t|do not|not|never|wait|actually|if|when|unless|until|be
 
 const count = (words: string) => words.split(/\s+/).filter((each) => each !== "").length;
 
+/** A wish has more to it than its verb and a word that leads on: "go in" isn't one yet. */
+const LEADS_ON =
+	/\b(?:in|into|to|onto|at|the|a|an|my|your|our|this|that|these|those|of|for|with|from|through|over|some)$/i;
+
+/** Each wish in `words`, without the joints between them. */
+export const wishes = (words: string): string[] =>
+	words
+		.split(JOINT)
+		.map((each) => each.trim())
+		.filter((each) => each !== "");
+
+const SMALL = new Set(
+	"ok okay so um uh hey now please then and also can could would you i want need to let's lets go ahead just open up pull bring show switch launch visit navigate check look head jump over at me my the a app website site page for in into on it".split(
+		" ",
+	),
+);
+
+/** Whether all a wish asks for is to bring `name` up, and nothing in it or about it. */
+export function onlyOpens(wish: string, name: string): boolean {
+	const squeezed = (text: string) => text.toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, "");
+	const names = new Set([squeezed(name), ...name.split(/[\s.]+/).map(squeezed), squeezed(name.replace(/^www\./, ""))]);
+	return wish
+		.replaceAll(/\s+dot\s+/gi, ".")
+		.split(/\s+/)
+		.every((word) => SMALL.has(word.toLowerCase().replaceAll(/[^a-z']/g, "")) || names.has(squeezed(word)));
+}
+
 /** The part of `words` that is a whole wish by now, from their beginning; `""`: none yet. */
 export function finished(words: string): string {
 	let end = 0;
 	let from = 0;
 	for (const joint of words.matchAll(JOINT)) {
 		const part = words.slice(from, joint.index).trim();
-		if (count(part) < 2 || !SHOWS.test(part) || HELD.test(part) || RISKY.test(part) || !mayOpen(part)) break;
+		if (
+			count(part) < 2 ||
+			LEADS_ON.test(part) ||
+			!SHOWS.test(part) ||
+			HELD.test(part) ||
+			RISKY.test(part) ||
+			!mayOpen(part)
+		)
+			break;
 		end = joint.index;
 		from = joint.index + joint[0].length;
 	}

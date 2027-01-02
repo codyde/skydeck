@@ -2,7 +2,7 @@
 // is left of their sentence after it.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { finished, restOf } from "../clauses.ts";
+import { finished, onlyOpens, restOf, wishes } from "../clauses.ts";
 
 it("hands on a wish once the next has begun", () => {
 	for (const [said, part] of [
@@ -30,6 +30,8 @@ it("waits with everything else", () => {
 		"if it crashed open the logs and tell me",
 		"make a new thread and open the logs",
 		"click send and go to the inbox",
+		"go in and tell me what",
+		"open the and then go to",
 	])
 		assert.equal(finished(said), "", said);
 });
@@ -40,4 +42,17 @@ it("knows what is left, also when the beginning is heard a little otherwise", ()
 	assert.equal(restOf("open railway.com", "open railway.com"), "");
 	assert.equal(restOf("close the window", "open railway.com and"), undefined);
 	assert.equal(restOf("anything at all", ""), "anything at all");
+});
+
+it("knows a wish that was no more than to open something", () => {
+	assert.deepEqual(wishes("open Chrome and then go to railway.com"), ["open Chrome", "go to railway.com"]);
+	assert.ok(onlyOpens("Open up Google Chrome", "Google Chrome") && onlyOpens("open chrome", "Google Chrome"));
+	assert.ok(
+		onlyOpens("go to railway dot com", "railway.com") &&
+			onlyOpens("go to the gmail website", "mail.google.com") === false,
+	);
+	assert.ok(
+		!onlyOpens("open a new Chrome window", "Google Chrome") &&
+			!onlyOpens("open the chrome settings", "Google Chrome"),
+	);
 });

@@ -58,6 +58,7 @@ export function fakeDriver(): FakeDriver {
 				"com.1password.1password": 8,
 				"com.apple.mail": 9,
 				"com.earendil.pi-roam": 10,
+				"com.google.Chrome": 11,
 			}[bundle];
 			return pid === undefined ? [] : [{ pid, seen: !fake.unseen.includes(pid) }];
 		},
@@ -70,6 +71,7 @@ export function fakeDriver(): FakeDriver {
 						{ bundle_id: "com.1password.1password", name: "1Password", pid: 8, running: true },
 						{ bundle_id: "com.apple.mail", name: "Mail", pid: 9, running: true },
 						{ bundle_id: "com.earendil.pi-roam", name: "Pi Roam", pid: 10, running: true },
+						{ bundle_id: "com.google.Chrome", name: "Google Chrome", pid: 11, running: true },
 					],
 				});
 			}

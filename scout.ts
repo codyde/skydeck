@@ -230,8 +230,16 @@ const SITES: Readonly<Record<string, string>> = {
 	instagram: "www.instagram.com",
 };
 
+const NAMED = new Set(Object.values(SITES).flatMap((host) => [host, host.replace(/^www\./, "")]));
+/** Whether a site is one of those people name by a word. */
+export const isNamed = (host: string): boolean => NAMED.has(host);
+
 /** The website the words last say to go to: one known by name, or said with its ending ("example dot com"). */
-export function siteSaid(said: string): string | undefined {
+export function siteSaid(
+	said: string,
+	/** Whether an address said outright is one they go to: a misheard one leads to a stranger's page. */
+	known: (host: string) => boolean = () => true,
+): string | undefined {
 	let last: string | undefined;
 	const text = said.replaceAll(/\bgoto\b/gi, "go to").replaceAll(/\s+dot\s+/gi, ".");
 	for (const verb of text.matchAll(
@@ -242,7 +250,7 @@ export function siteSaid(said: string): string | undefined {
 		const host = (after[0] ?? "").toLowerCase().replace(/[.,!?;:]+$/, "");
 		// Not at the very end: "example.co" may still become "example.com".
 		if (after.length > 1 && /\.(com|org|net|io|dev|ai|app|co|gov|edu|run|sh)$/.test(host) && SITE.test(host)) {
-			last = host;
+			last = known(host) || NAMED.has(host) ? host : undefined;
 			continue;
 		}
 		const two = squeeze(after.slice(0, 2).join(""));
@@ -256,8 +264,12 @@ export function siteSaid(said: string): string | undefined {
 }
 
 /** The site they name outright, by its ending or after "go to": enough to open a browser for. */
-export function siteMeant(said: string, apps: readonly string[]): string | undefined {
-	const site = siteSaid(said);
+export function siteMeant(
+	said: string,
+	apps: readonly string[],
+	known?: (host: string) => boolean,
+): string | undefined {
+	const site = siteSaid(said, known);
 	if (site === undefined) return undefined;
 	const words = squeeze(said.replaceAll(/\s+dot\s+/gi, "."));
 	if (words.includes(squeeze(site))) return site;

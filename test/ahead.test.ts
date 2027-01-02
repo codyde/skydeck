@@ -158,4 +158,24 @@ it("has the small model that looks ahead in a session just made", async (t) => {
 	await waitFor(async () => ((await times(/ sent/g)) >= before + 2 ? true : undefined));
 	assert.equal(await times(/ahead: a part of it sent/g), 1, "once");
 	assert.equal(await times(/a part not sent/g), 0, await events());
+
+	// Handed on once, also when the agent is through with it before they are.
+	await waitFor(async () =>
+		(await events()).trimEnd().split("\n").at(-1)?.includes(" done ") ? true : undefined,
+	).catch(() => undefined);
+	mac.say({ type: "listening" });
+	const say = async (text: string) => {
+		mac.say({ type: "heard", text });
+		await new Promise((resolve) => setTimeout(resolve, 150));
+	};
+	for (const text of ["look at the list", "look at the list and go to the", "look at the list and go to the end"])
+		await say(text);
+	await waitFor(async () => ((await times(/ahead: a part of it sent/g)) === 2 ? true : undefined));
+	await new Promise((resolve) => setTimeout(resolve, 1_500));
+	for (const text of ["look at the list and go to the end of", "look at the list and go to the end of it"])
+		await say(text);
+	await new Promise((resolve) => setTimeout(resolve, 600));
+	assert.equal(await times(/ahead: a part of it sent/g), 2, await events());
+	mac.say({ type: "said", text: "look at the list and go to the end of it" });
+	await new Promise((resolve) => setTimeout(resolve, 800));
 });
