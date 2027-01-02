@@ -6,10 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { openPage, owner } from "@earendil-works/pi-roam/v1/testing";
 import { ComputerKind } from "../../contract.ts";
+import { Work } from "../../live.ts";
 import { pluginCopy } from "../plugin-copy.ts";
 
 const ROOT = await pluginCopy();
@@ -137,6 +138,24 @@ it("adds a computer over SSH, says what it needs, and takes requests by typing",
 	await page.browser.wait('document.querySelector("[data-skydeck-remote]") === null');
 	assert.equal(await page.browser.evaluate('document.querySelector("[data-skydeck-rail]") === null'), true);
 	await shot("remote-ready");
+	// Any chat may have it by its name, and none that nobody added.
+	const { host } = page.server;
+	const by = { kind: "person", person: page.as.person } as const;
+	const made = (on: string) =>
+		host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const pi = await things.pi({}, ctx);
+			const { thing } = await makeThing(
+				things,
+				ComputerKind,
+				{ workspace: pi, name: "Any", input: { on }, by },
+				ctx,
+			);
+			return until((await ctx.get(Work, { computer: thing as never })).host, () => true, ctx);
+		}, context);
+	assert.equal(await made("Runner"), "me@box");
+	assert.equal(await made("me@box"), "me@box");
+	await assert.rejects(made("studio"), /no computer “studio” was added. There is runner;/);
 	await page.browser.click("[data-skydeck-stop-asking]");
 	await page.browser.wait('document.querySelector("[data-skydeck-stop-asking]") === null');
 	await page.browser.click("[data-skydeck-home-type]");

@@ -32,6 +32,7 @@ npm run check:mac
 | `preferences.ts`, `preferences.tsx` | What a person asked it to remember |
 | `pace.ts` | How fast a model reads, and lighter screens for a slow one |
 | `mac-there.ts`, `omarchy.ts` | Another Mac and an Omarchy desktop over SSH: their drivers |
+| `added.ts` | The computers a person added, for a chat that names one |
 | `ssh.ts`, `remote.ts` | The line to a computer over SSH, and what it still needs |
 | `rail.tsx` | Skydeck's group in Pi's sidebar |
 | `space.ts`, `home.tsx`, `space-icon.tsx` | The Skydeck space, its page and its icon |

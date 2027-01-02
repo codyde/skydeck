@@ -81,11 +81,16 @@ const on = ({ ref }: Held): string => {
 	return host === "" ? "" : ` on ${hostName(host)}, over SSH`;
 };
 
+/** Said where the computer is the Mac Pi runs on: "on the studio" was done here, and called done there. */
+const ONLY_HERE = `- These are the apps of the Mac Pi runs on, whatever this computer is called and wherever your shell is. When they want something done on another computer ("on the studio"), don't do it here: get that one with skydeck__computer__make and its name as \`on\`, then work there.`;
+
 /** What is different on a computer over SSH. */
 const elsewhere = (host: string, system: RemoteSystem) =>
 	system === "mac"
 		? `- This computer isn't the Mac the user types on: it is ${hostName(host)}, another Mac, reached over SSH. Read "Mac" above as that one, also where it says their screen. What they ask is to be done there. Your files and commands may be on yet another computer: \`hostname\` tells. When its screen is locked, only the user unlocks it: say so and stop.`
-		: `- This computer isn't the user's Mac: it is ${hostName(host)}, a Linux desktop (Omarchy, with Hyprland) reached over SSH. Read "Mac" above as that. Your files and commands are elsewhere, not on it. Its shortcuts use ctrl (ctrl+l, ctrl+t) and there is no menu bar. A window that says nothing of its controls, like a terminal, is worked by its picture with \`x\` and \`y\`. When its screen is locked, only the user unlocks it: say so and stop.`;
+		: system === ""
+			? `- This computer isn't the Mac the user types on: it is ${hostName(host)}, reached over SSH. Read "Mac" above as that one. What it runs isn't known yet: look at a window before you press shortcuts. Your files and commands may be on yet another computer. When its screen is locked, only the user unlocks it: say so and stop.`
+			: `- This computer isn't the user's Mac: it is ${hostName(host)}, a Linux desktop (Omarchy, with Hyprland) reached over SSH. Read "Mac" above as that. Your files and commands are elsewhere, not on it. Its shortcuts use ctrl (ctrl+l, ctrl+t) and there is no menu bar. A window that says nothing of its controls, like a terminal, is worked by its picture with \`x\` and \`y\`. When its screen is locked, only the user unlocks it: say so and stop.`;
 
 const STEER = `- The user lets you operate Pi's own window too (app "Pi", or a page of it in a browser, which may be another computer's), as one app among the others: open chats and pages, write to agents in them. What you write there goes out in the user's name, so write only what they asked for. "Roam", "my room" and "pie room" are Pi Roam, misheard. Its plug-ins, themes among them, are turned on and off on its Plugins page, not in Settings: click “Search Pi” in its sidebar, type "Plugins", press return, then use the switch on the plug-in's row. That search finds its other pages, settings and chats too; in Pi's own app cmd+k opens it as well, in a browser it may not. Never answer Pi's questions for them (Approve, Allow, Yes) or change what you may do: they press those. Your own chat is in that window too: don't write in it.`;
 
@@ -126,7 +131,7 @@ export default defineFacet((host, self) => {
 					{
 						key: "computer",
 						render: () =>
-							`${HOW}\n${(nearest.ref.host?.value ?? "") === "" ? "" : `${elsewhere(nearest.ref.host?.value ?? "", nearest.ref.system?.value ?? "")}\n`}${nearest.ref.full?.value === true ? FULL : ASKING}\n${nearest.ref.steer?.value === true ? `${STEER}\n` : ""}${preferencesPrompt(nearest.ref.preferences?.value ?? [], REMEMBER)}`,
+							`${HOW}\n${(nearest.ref.host?.value ?? "") === "" ? `${ONLY_HERE}\n` : `${elsewhere(nearest.ref.host?.value ?? "", nearest.ref.system?.value ?? "")}\n`}${nearest.ref.full?.value === true ? FULL : ASKING}\n${nearest.ref.steer?.value === true ? `${STEER}\n` : ""}${preferencesPrompt(nearest.ref.preferences?.value ?? [], REMEMBER)}`,
 					},
 				],
 			};
@@ -138,14 +143,27 @@ function make(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description:
-			`Gives your session a computer: this Mac, no app allowed yet (or in a place, ${WORKSPACE_FROM}). From your ` +
+			`Gives your session a computer: the Mac Pi runs on, no app allowed yet (or in a place, ${WORKSPACE_FROM}). ` +
+			"For another computer the user added to Skydeck (“on the studio”) give its name as `on`: `name` is only a " +
+			"label, and your shell may be on a third one. It takes the place of one you have. From your " +
 			`next step on you have ${LOOK}, ${ACT} and ${ASK_APP}. Answers \`{ computer }\`. ${MAKER_NOTE}`,
-		parameters: obj({ workspace: opt(WorkspaceId), name: opt(str({ min: 1, max: 200 })) }),
+		parameters: obj({
+			workspace: opt(WorkspaceId),
+			on: opt(str({ min: 1, max: 300 })),
+			name: opt(str({ min: 1, max: 200 })),
+		}),
 		structuredOutputSchema: obj({ computer: ComputerId }),
-		execute: async ({ workspace, name }, _api, context) =>
+		execute: async ({ workspace, on, name }, _api, context) =>
 			answered({
 				computer: (await chord(
-					(ctx) => makeAsAgents(here, workspace, ComputerKind, { name: name ?? "Computer", input: {} }, ctx),
+					(ctx) =>
+						makeAsAgents(
+							here,
+							workspace,
+							ComputerKind,
+							{ name: name ?? on ?? "Computer", input: on === undefined ? {} : { on } },
+							ctx,
+						),
 					context,
 				)) as ComputerId,
 			}),
