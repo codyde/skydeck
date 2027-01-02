@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.31.0]
+
+- **Long live sessions stay fast.** The agent was sent every window it had seen since the session began, each with its picture: after eight minutes of work a thought took 4 seconds instead of 0.7. It now goes by the last few, and looks again when it needs more. What was said and done is all kept.
+- A new direction no longer makes it drop the one before without a word: it finishes that first, or says what is left.
+- "Switch my account to …" waits until you are through: it changes something, where "switch to Chrome" only shows it.
+- An element the agent names by its number, without saying from which look, is the one that number meant when it was shown.
+- A note laid over a window, with nothing to press in it, no longer hides the window from the agent.
+
 ## [0.30.1]
 
 - **Apps come forward faster.** One that is in front already is left alone, and the small line a browser shows for a link under the mouse no longer makes it look as if the browser weren't there: that cost a second each time, and up to five since 0.28.3.
