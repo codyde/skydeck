@@ -121,6 +121,10 @@ const FIND_MS = 4_000;
 const FIND_STILL_MS = 1_500;
 /** The longest one wait takes. */
 const WAIT_MAX_MS = 5_000;
+/** How long the agent waits for a person who took over, before it says so and stops. */
+const YIELD_MAX_MS = 60_000;
+/** Steps that change nothing under their hands. */
+const PASSIVE: ReadonlySet<Step["do"]> = new Set(["wait", "until", "point"]);
 const UNTIL_QUIET_MS = 10_000;
 /** How long a window that answered a step must stand still before a wait for it is over. */
 const RESTED_MS = 450;
@@ -146,12 +150,19 @@ const why = (error: unknown) => (error instanceof Error ? error.message : String
 /** Roles whose click some apps ignore in the background: tried again in front when nothing happened. */
 const SHY = /^AX(StaticText|Row|Cell|Group|Image|OutlineRow)$/;
 
-const NO_DECK = { tell: () => undefined, used: () => undefined, on: false, glides: false, turn: 0 } as const;
+const NO_DECK = {
+	tell: () => undefined,
+	used: () => undefined,
+	on: false,
+	glides: false,
+	held: false,
+	turn: 0,
+} as const;
 
 export class Desk {
 	readonly #parts: DeskParts;
 	/** What this Mac shows of the work; of another computer's nothing: its windows aren't on this screen. */
-	get #hud(): Pick<typeof deck, "tell" | "used" | "on" | "turn" | "glides"> {
+	get #hud(): Pick<typeof deck, "tell" | "used" | "on" | "turn" | "glides" | "held"> {
 		return this.#parts.elsewhere?.() === true ? NO_DECK : deck;
 	}
 	#seen: Seen | undefined;
@@ -271,6 +282,7 @@ export class Desk {
 				const opened = await this.#read(before.app, false);
 				return this.#ahead(opened.seen, text(opened.raw.tree_markdown));
 			}
+			if (this.#hud.held) throw new Refused("The user is at it themselves.");
 			const { seen } = await this.#read(before.app, false);
 			// In Pi only where the person lets agents steer it, and never while something there is theirs to answer.
 			if (showsPi(before) && "click" in step && [...seen.elements.values()].some(isPersons))
@@ -406,6 +418,29 @@ export class Desk {
 				const trace = (failed?: string) => this.#parts.trace?.(asked.do, Date.now() - began, failed);
 				try {
 					if (stopped()) throw new Stopped();
+					if (!PASSIVE.has(asked.do) && this.#hud.held) {
+						const took = await this.#yield(stopped);
+						if (stopped()) throw new Stopped();
+						if (took === undefined) {
+							line("not done: the user is using the computer themselves. Say what is left, and wait for them");
+							break;
+						}
+						report.push(
+							`(The user used the computer themselves for ${Math.max(1, Math.round(took / 1_000))} s here.)`,
+						);
+						// Where the keyboard goes may be another place now.
+						if (
+							(asked.do === "type" || asked.do === "key") &&
+							asked.find === undefined &&
+							asked.on === undefined
+						) {
+							line("not done: look where the keyboard goes now, after the user was at it");
+							break;
+						}
+						this.#raised = { id: 0, turn: -1 };
+						now = (await this.#again(now, base)).seen;
+						dirty = false;
+					}
 					const placed = placing(asked);
 					if (placed !== undefined) {
 						this.#hud.tell({ type: "status", mood: "acting", text: capital(words) });
@@ -1169,6 +1204,19 @@ export class Desk {
 		this.#hud.tell({ type: "press" });
 	}
 
+	/** Waits while the person uses the Mac; how long that was, undefined when they go on and on. */
+	async #yield(stopped: () => boolean): Promise<number | undefined> {
+		const began = Date.now();
+		clearTimeout(this.#onward);
+		this.#pressing = false;
+		while (this.#hud.held) {
+			if (stopped()) return 0;
+			if (Date.now() - began > YIELD_MAX_MS) return undefined;
+			await pause(80);
+		}
+		return Date.now() - began;
+	}
+
 	/** One pointer on the screen: the driver's goes where the Mac helper draws one. */
 	#cursor(): void {
 		if (this.#parts.elsewhere?.() === true) return;
@@ -1246,6 +1294,16 @@ export class Desk {
 
 	/** Takes one step; answers what the driver says of its effect. */
 	async #take(step: Step, seen: Seen): Promise<string> {
+		if (!["key", "type", "set"].includes(step.do)) return this.#taking(step, seen);
+		this.#hud.tell({ type: "keys", on: true });
+		try {
+			return await this.#taking(step, seen);
+		} finally {
+			this.#hud.tell({ type: "keys", on: false });
+		}
+	}
+
+	async #taking(step: Step, seen: Seen): Promise<string> {
 		if (step.do === "point") return this.#hud.on ? "shown on the screen" : "not shown: nothing draws on that screen";
 		const { pid, id: window_id } = seen.window;
 		const target = step.on === undefined ? undefined : seen.elements.get(step.on);

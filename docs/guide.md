@@ -12,6 +12,10 @@ Tap ⌃⌥Space and the microphone stays open. Each thing you say is taken when 
 
 Apps stay in front while you are live. When you end the session, you get a short recap in Pi.
 
+**To step in**, just use your Mac. The agent waits while you move the mouse, click, scroll or type, and goes on a moment after you stop. To turn that off, click Skydeck in the menu bar and choose **Pause while I use the Mac**.
+
+**When you ask a question**, the answer stands on a card under the Deck until you close it or say "close the answer".
+
 Everything said near your Mac during a live session is taken as a direction. Speech becomes text on your Mac; the text goes to your model.
 
 ### The Deck
