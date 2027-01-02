@@ -3,7 +3,7 @@
 import { Input, Stack, Text } from "@earendil-works/elanor-react";
 import { ErrorLine, navigate, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
-import type { RemoteState } from "./contract.ts";
+import type { RemoteState, RemoteSystem } from "./contract.ts";
 import { Button } from "./frost-button.tsx";
 import { messages } from "./messages.ts";
 
@@ -13,10 +13,12 @@ const ROW = { display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" } 
 
 export function RemoteNeeds({
 	state,
+	system,
 	host,
 	fix,
 }: {
 	readonly state: RemoteState;
+	readonly system: RemoteSystem;
 	readonly host: string;
 	readonly fix: ((args: object, ctx: Ctx) => Promise<unknown>) | undefined;
 }) {
@@ -24,11 +26,11 @@ export function RemoteNeeds({
 	const action = useAction();
 	if (state === "ready" || state === "none") return null;
 	const waits = state === "looking" || state === "installing";
-	const note = t("remoteNote", state);
+	const note = t("remoteNote", state, system);
 	return (
 		<div data-skydeck-remote={state}>
 			<Stack gap="xSmall">
-				<strong>{t("remoteState", state)}</strong>
+				<strong>{t("remoteState", state, system)}</strong>
 				<Text>{host}</Text>
 				{note !== "" && <Text>{note}</Text>}
 				{fix !== undefined && !waits && (
@@ -43,7 +45,9 @@ export function RemoteNeeds({
 								state === "missing"
 									? "remoteInstall"
 									: state === "unreadable"
-										? "remoteRestart"
+										? system === "mac"
+											? "remoteAllow"
+											: "remoteRestart"
 										: "remoteAgain",
 							)}
 						</Button>

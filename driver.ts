@@ -90,21 +90,25 @@ const BUSY_MS = 4_000;
  * Runs `work` when the calls before it are over, whoever's: Cua Driver takes one at a time and refuses the next. One
  * refused all the same (another program's call is under way) is asked again for a moment.
  */
-let before: Promise<unknown> = Promise.resolve();
-export function oneAtATime<T>(work: () => Promise<T>, most = BUSY_MS): Promise<T> {
-	const mine = before.then(async () => {
-		for (const until = Date.now() + most; ; ) {
-			try {
-				return await work();
-			} catch (error) {
-				if (!(error instanceof DriverError) || !BUSY.test(error.message) || Date.now() >= until) throw error;
-				await new Promise((resolve) => setTimeout(resolve, 60));
+export function turns(): <T>(work: () => Promise<T>, most?: number) => Promise<T> {
+	let before: Promise<unknown> = Promise.resolve();
+	return (work, most = BUSY_MS) => {
+		const mine = before.then(async () => {
+			for (const until = Date.now() + most; ; ) {
+				try {
+					return await work();
+				} catch (error) {
+					if (!(error instanceof DriverError) || !BUSY.test(error.message) || Date.now() >= until) throw error;
+					await new Promise((resolve) => setTimeout(resolve, 60));
+				}
 			}
-		}
-	});
-	before = mine.catch(() => undefined);
-	return mine;
+		});
+		before = mine.catch(() => undefined);
+		return mine;
+	};
 }
+/** This Mac's. */
+export const oneAtATime = turns();
 
 /** One line to a Cua Driver, wherever `launch` starts it; its calls take turns as `inTurn` has it. */
 export function driverLine(
@@ -206,26 +210,52 @@ export function driverLine(
 	};
 }
 
-export function cuaDriver(): Driver {
-	const line = driverLine(
-		() => spawn(binary(), ["mcp", "--legacy-mcp"], { stdio: ["pipe", "pipe", "pipe"] }),
-		(work) => oneAtATime(work),
-		{ stopped: "Cua Driver stopped. Look again.", helped },
-	);
+/** Where a Mac's driver runs: this one, or another over SSH (`mac-there.ts`). */
+export type Place = {
+	readonly launch: () => ChildProcessWithoutNullStreams;
+	readonly inTurn: <T>(work: () => Promise<T>) => Promise<T>;
+	/** Runs one of macOS's own programs there; what it says, and it throws when that failed. */
+	readonly run: (program: string, args: readonly string[], most: number) => Promise<string>;
+	readonly stopped: string;
+	readonly helped: (text: string) => string;
+	/** What must hold before anything is done there. */
+	readonly before?: () => Promise<void>;
+	/** macOS tells a command over SSH little of other apps: which is in front, the driver says. */
+	readonly told?: boolean;
+};
+
+const HERE: Place = {
+	launch: () => spawn(binary(), ["mcp", "--legacy-mcp"], { stdio: ["pipe", "pipe", "pipe"] }),
+	inTurn: (work) => oneAtATime(work),
+	run: (program, args, timeout) =>
+		new Promise((resolve, reject) =>
+			execFile(program, [...args], { timeout }, (error, out) => (error === null ? resolve(out) : reject(error))),
+		),
+	stopped: "Cua Driver stopped. Look again.",
+	helped,
+};
+
+export function cuaDriver(place: Place = HERE): Driver {
+	const line = driverLine(place.launch, place.inTurn, place);
+	/** What macOS says of the running apps; `""`: nothing. */
+	const asked = (args: readonly string[]) => place.run("/usr/bin/lsappinfo", args, 3_000).catch(() => "");
 	const self: Driver = {
-		call: (tool, args) => line.call(tool, args),
-		open: (bundle, { url, fresh = false, window = false } = {}) =>
-			new Promise((resolve) => {
-				if (TEST()) return resolve();
-				const args = [...(fresh || window ? ["-n"] : []), "-b", bundle];
-				// Handed to the browser already running, which opens the window itself.
-				const rest = window
-					? ["--args", "--new-window", ...(url === undefined ? [] : [url])]
-					: url === undefined
-						? []
-						: [url];
-				execFile("/usr/bin/open", [...args, ...rest], () => resolve());
-			}),
+		call: async (tool, args) => {
+			await place.before?.();
+			return line.call(tool, args);
+		},
+		open: async (bundle, { url, fresh = false, window = false } = {}) => {
+			if (TEST()) return;
+			await place.before?.();
+			const args = [...(fresh || window ? ["-n"] : []), "-b", bundle];
+			// Handed to the browser already running, which opens the window itself.
+			const rest = window
+				? ["--args", "--new-window", ...(url === undefined ? [] : [url])]
+				: url === undefined
+					? []
+					: [url];
+			await place.run("/usr/bin/open", [...args, ...rest], 20_000).catch(() => undefined);
+		},
 		running: async (bundle) => {
 			if (TEST())
 				return (await listed(self))
@@ -241,15 +271,13 @@ export function cuaDriver(): Driver {
 			if (TEST()) return [{ x: 0, y: 30, w: 1440, h: 830 }];
 			const script =
 				"ObjC.import('AppKit'); const all = $.NSScreen.screens; const top = all.objectAtIndex(0).frame.size.height; const out = []; for (let i = 0; i < all.count; i++) { const f = all.objectAtIndex(i).visibleFrame; out.push([f.origin.x, top - f.origin.y - f.size.height, f.size.width, f.size.height]); } JSON.stringify(out)";
-			const told = await new Promise<string>((resolve, reject) =>
-				execFile("/usr/bin/osascript", ["-l", "JavaScript", "-e", script], { timeout: 5_000 }, (error, out) =>
-					error === null ? resolve(out) : reject(new DriverError("The screens can't be told.")),
-				),
-			);
+			const told = await place.run("/usr/bin/osascript", ["-l", "JavaScript", "-e", script], 5_000).catch(() => {
+				throw new DriverError("The screens can't be told.");
+			});
 			return (JSON.parse(told) as [number, number, number, number][]).map(([x, y, w, h]) => ({ x, y, w, h }));
 		},
 		front: async () => {
-			if (TEST()) return (await listed(self)).find(({ active }) => active)?.bundle_id ?? "";
+			if (TEST() || place.told === true) return (await listed(self)).find(({ active }) => active)?.bundle_id ?? "";
 			const [front] = (await asked(["front"])).match(ASN) ?? [];
 			if (front === undefined) return "";
 			return /"CFBundleIdentifier"="([^"]+)"/.exec(await asked(["info", "-only", "bundleid", front]))?.[1] ?? "";
@@ -267,16 +295,11 @@ const listed = async (driver: Driver) =>
 
 /** An app as Launch Services names it. */
 const ASN = /ASN:0x[0-9a-f]+-0x[0-9a-f]+/gi;
-/** What macOS says of the running apps; `""`: nothing. */
-const asked = (args: readonly string[]) =>
-	new Promise<string>((resolve) =>
-		execFile("/usr/bin/lsappinfo", [...args], { timeout: 3_000 }, (error, out) => resolve(error === null ? out : "")),
-	);
 
-/** One process, from what `lsappinfo info -only pid,ApplicationType` says of it. */
+/** One process, from what `lsappinfo info -only pid,ApplicationType` says of it; over SSH it says so in other words. */
 export function runningOf(told: string): Running[] {
-	const pid = Number.parseInt(/"pid"=(\d+)/.exec(told)?.[1] ?? "", 10);
-	return Number.isNaN(pid) ? [] : [{ pid, seen: !/"ApplicationType"="BackgroundOnly"/.test(told) }];
+	const pid = Number.parseInt(/(?:"pid"|\bpid )= ?(\d+)/.exec(told)?.[1] ?? "", 10);
+	return Number.isNaN(pid) ? [] : [{ pid, seen: !/(?:"ApplicationType"|\btype)="BackgroundOnly"/.test(told) }];
 }
 
 /** The driver's words, with what a person does about a missing permission. */

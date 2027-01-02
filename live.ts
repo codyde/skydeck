@@ -28,16 +28,18 @@ import {
 	Preference,
 	Recap,
 	RemoteState,
+	RemoteSystem,
 	Shot,
 } from "./contract.ts";
 import { Desk, Refused } from "./desk.ts";
 import { type Driver, DriverError } from "./driver.ts";
 import { codeOf, log } from "./events.ts";
+import { hostName } from "./host-name.ts";
 import { hud } from "./hud.ts";
 import { messages } from "./messages.ts";
 import { skydeckPlugin } from "./plugin.ts";
 import { clean, isSecret } from "./preferences.ts";
-import { fix, lookAt } from "./remote.ts";
+import { fix, lookAt, type There } from "./remote.ts";
 import { isPi } from "./risk.ts";
 import { isHost } from "./ssh.ts";
 
@@ -77,6 +79,8 @@ const PREFERENCES_MAX = 50;
 /** How often a computer over SSH is looked at: while something is missing, and once it has all. */
 const REMOTE_MS = 6_000;
 const REMOTE_READY_MS = 60_000;
+/** How long the first look at a computer over SSH is waited for. */
+const KNOWN_MS = 20_000;
 
 /** Whether a person let agents operate Pi's own window: off until they do. */
 export const Steer = skydeckPlugin.thingValue(ComputerKind, "steer", { version: 1, schema: bool(), empty: false });
@@ -110,6 +114,7 @@ export const Work = skydeckPlugin.local("work", {
 		full: bool(),
 		host: str(),
 		remote: RemoteState,
+		system: RemoteSystem,
 		/** Makes it a computer over SSH: only one just made (`pilot.ts`). */
 		setHost: method(obj({ host: str() })),
 		fixRemote: method(),
@@ -137,13 +142,17 @@ export const Work = skydeckPlugin.local("work", {
 });
 
 /** Serves `Work` on `host`, each with a driver of `makeDriver`'s. */
-export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: (host: string) => Driver): void {
+export function serveWork(
+	host: FacetHost<PiRoamPrincipal>,
+	makeDriver: (host: string, system: RemoteSystem) => Driver,
+): void {
 	host.serve(Work, ({ computer }, self) => {
 		const settings = Settings.at(self, computer);
 		const full = Full.at(self, computer);
 		const steer = Steer.at(self, computer);
 		const host = Host.at(self, computer);
 		const remote = self.writable<RemoteState>("looking");
+		const system = self.writable<RemoteSystem>("");
 		const model = Model.at(self, computer);
 		const recaps = Recaps.at(self, computer);
 		const preferences = Preferences.at(self, computer);
@@ -152,8 +161,17 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: (host: s
 		/** Made at its first use: where the computer is is known then. */
 		let made: Driver | undefined;
 		const driver = () => {
-			made ??= makeDriver(host.value.value);
+			made ??= makeDriver(host.value.value, system.value);
 			return made;
+		};
+		/** A computer over SSH is driven as what it is, so first it must have said. */
+		const known = async () => {
+			if (host.value.value === "") return;
+			for (const until = Date.now() + KNOWN_MS; system.value === "" && Date.now() < until; ) {
+				if (remote.value === "unreachable") break;
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			}
+			if (system.value === "") throw new Refused(`${hostName(host.value.value)} can't be reached over SSH now.`);
 		};
 		let closed = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -169,8 +187,12 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: (host: s
 			}
 			if (at === "") return;
 			if (!installing()) {
-				const found = await lookAt(at).catch((): RemoteState => "unreachable");
+				const { state: found, system: is } = await lookAt(at).catch(
+					(): There => ({ state: "unreachable", system: "" }),
+				);
 				if (closed) return;
+				// What it is stays so while it can't be reached.
+				if (is !== "" && system.value !== is) system.set(is);
 				if (!installing() && remote.value !== found) {
 					remote.set(found);
 					log(`over SSH: ${found}`);
@@ -231,6 +253,12 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: (host: s
 				ended = Date.now();
 			}
 		};
+		/** What a person or an agent asks of the desk, once it is known what is driven. */
+		const there = <T>(work: () => Promise<T>): Promise<T> =>
+			said(async () => {
+				await known();
+				return work();
+			});
 		const allow = (app: App) => (now: Stored) =>
 			now.apps.some(({ bundle }) => bundle === app.bundle) ? now : { ...now, apps: [...now.apps, app] };
 		return {
@@ -240,6 +268,7 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: (host: s
 			full: self.derive([full.value], ([value]) => value),
 			host: self.derive([host.value], ([value]) => value),
 			remote: self.derive([host.value, remote], ([at, state]) => (at === "" ? "none" : state)),
+			system: self.derive([system], ([value]) => value),
 			setHost: async ({ host: at }, ctx) => {
 				if (!isHost(at))
 					throw invalid("args", "skydeck: no SSH host", { message: messages.message("remoteNoHost") });
@@ -256,8 +285,8 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: (host: s
 				}
 				remote.set("installing");
 				try {
-					await fix(at, state);
-					log(`over SSH: ${state === "missing" ? "Cua Driver installed" : "accessibility restarted"}`);
+					await fix(at, { state, system: system.value });
+					log(`over SSH: ${state === "missing" ? "Cua Driver installed" : "asked to be allowed"}`);
 				} catch (error) {
 					console.warn("skydeck: the computer over SSH wasn't set up", error);
 					throw invalid("args", "skydeck: it didn't work there", { message: messages.message("remoteFailed") });
@@ -311,20 +340,21 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: (host: s
 				ended = Date.now();
 				return null;
 			},
-			appNames: () => said(() => desk.apps()),
+			appNames: () => there(() => desk.apps()),
 			seenNames: async () => desk.names(),
-			glance: ({ app }) => said(() => desk.glance(app)),
+			glance: ({ app }) => there(() => desk.glance(app)),
 			nudge: ({ click, scroll, site }) =>
-				said(async () =>
+				there(async () =>
 					desk.nudge(
 						site !== undefined ? { site } : click !== undefined ? { click } : { scroll: scroll ?? "down" },
 					),
 				),
-			see: (args) => said(() => timed(args.open === undefined ? "looks" : "opens an address", () => desk.see(args))),
-			plan: (args) => said(() => desk.plan(args)),
-			run: (args) => said(() => timed(`takes ${args.steps.length} steps`, () => desk.run(args))),
+			see: (args) =>
+				there(() => timed(args.open === undefined ? "looks" : "opens an address", () => desk.see(args))),
+			plan: (args) => there(() => desk.plan(args)),
+			run: (args) => there(() => timed(`takes ${args.steps.length} steps`, () => desk.run(args))),
 			findApp: ({ app: name }) =>
-				said(async () => {
+				there(async () => {
 					const app = await desk.find(name);
 					const allowed =
 						(steer.value.value && isPi(app.bundle)) ||
@@ -337,7 +367,7 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: (host: s
 				return null;
 			},
 			grantApp: ({ app: name }, ctx) =>
-				said(async () => {
+				there(async () => {
 					const app = await desk.find(name);
 					if (full.value.value || isPi(app.bundle)) return app;
 					if (settings.value.value.apps.some(({ bundle }) => bundle === app.bundle)) return app;
@@ -367,7 +397,7 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: (host: s
 			setModel: ({ model: choice }, ctx) => model.update(() => ({ choice }), ctx),
 			setAsk: ({ ask }, ctx) => settings.update((now) => ({ ...now, ask }), ctx),
 			addApp: ({ app: name }, ctx) =>
-				said(async () => {
+				there(async () => {
 					const app = await desk.find(name);
 					// Steering is its own switch: taken back, nothing of it stays.
 					return isPi(app.bundle) ? null : settings.update(allow(app), ctx);

@@ -22,11 +22,12 @@ import {
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
-import { AllowApp, AllowSteps, ComputerKind } from "./contract.ts";
+import { AllowApp, AllowSteps, ComputerKind, type RemoteSystem } from "./contract.ts";
 import { cuaDriver, type Driver } from "./driver.ts";
 import { serveFonts } from "./fonts.ts";
 import { FOLDER, haveHelper } from "./helper-app.ts";
 import { Full, Host, Model, Preferences, Recaps, Settings, Steer, serveWork, Work } from "./live.ts";
+import { macDriver } from "./mac-there.ts";
 import { messages } from "./messages.ts";
 import { omarchyDriver } from "./omarchy.ts";
 import { Pilot, servePilot } from "./pilot.ts";
@@ -34,14 +35,16 @@ import { Setup, serveSetup } from "./setup.ts";
 import { serveSpace } from "./space.ts";
 
 export default defineFacet((host, self) =>
-	serveComputers(host, self, (at) => (at === "" ? cuaDriver() : omarchyDriver(at))),
+	serveComputers(host, self, (at, system) =>
+		at === "" ? cuaDriver() : system === "mac" ? macDriver(at) : omarchyDriver(at),
+	),
 );
 
 /** The server side, its computers using `makeDriver`'s driver (a test's own). */
 export function serveComputers(
 	host: FacetHost<PiRoamPrincipal>,
 	self: FacetSelf,
-	makeDriver: (host: string) => Driver,
+	makeDriver: (host: string, system: RemoteSystem) => Driver,
 ): void {
 	serveRequestTypes(self, [AllowApp, AllowSteps]);
 	servePilot(host);
@@ -80,6 +83,7 @@ export function serveComputers(
 				steer: () => work.steer,
 				host: () => work.host,
 				remote: () => work.remote,
+				system: () => work.system,
 				addRemote: async ({ host: at }, ctx) => {
 					const who = ctx.principal;
 					if (who?.kind !== "person") throw forbidden("skydeck: a person adds a computer, from their own page");

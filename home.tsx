@@ -45,6 +45,7 @@ const READ = [
 	"preferences",
 	"host",
 	"remote",
+	"system",
 ] as const;
 const VOICE = ["mine", "live"] as const;
 const INFO = ["info"] as const;
@@ -83,7 +84,7 @@ function Deck({
 	readonly computer: IdOf<typeof ComputerKind>;
 	readonly workspace: WorkspaceViewProps["workspace"];
 }) {
-	const { apps, shot, activity, full, setup, recaps, preferences, host, remote } = held.data;
+	const { apps, shot, activity, full, setup, recaps, preferences, host, remote, system } = held.data;
 	const elsewhere = host !== "";
 	const { edit } = held.can;
 	const editing = useAction(held);
@@ -98,7 +99,7 @@ function Deck({
 		>
 			{elsewhere && remote !== "ready" ? (
 				<div className={styles.head}>
-					<RemoteNeeds fix={edit?.fixRemote} host={host} state={remote} />
+					<RemoteNeeds fix={edit?.fixRemote} host={host} state={remote} system={system} />
 				</div>
 			) : elsewhere || isReady(setup) || setup.driver === "unknown" ? (
 				<Head held={held} voice={voice} workspace={workspace} />

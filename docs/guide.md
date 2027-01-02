@@ -90,21 +90,23 @@ What you can set:
 
 ## Another computer
 
-Skydeck can work on a Linux desktop you reach over SSH, while you type in Pi on your Mac. For now that is Omarchy, or another desktop with Hyprland.
+Skydeck can work on another computer you reach over SSH, while you type in Pi on your Mac: another Mac, or a Linux desktop with Hyprland, such as Omarchy.
 
 1. In **Skydeck settings**, under **Another computer**, type what you type after `ssh`, such as `me@my-box`, and click **Add computer**. It gets a space of its own in the sidebar.
-2. Do what its page asks for. **Install** puts Cua Driver in your home folder there. The box also needs `wtype` and `wl-clipboard`, which Omarchy has.
-3. Click **Type a request**: "open Chromium and find the latest Omarchy release".
+2. Do what its page asks for:
+   - **Another Mac:** unlock its screen, there or with Screen Sharing. **Install** puts Cua Driver in its Applications folder. Then turn on Cua Driver under Accessibility and Screen Recording on that Mac: **Open settings there** brings up the page on its screen. Click it once more when both are on, and click **Allow** when macOS asks whether Cua Driver may record the screen.
+   - **Omarchy:** **Install** puts Cua Driver in your home folder there. The box also needs `wtype` and `wl-clipboard`, which Omarchy has.
+3. Click **Type a request**: "open the browser and find the latest Omarchy release".
 
 Good to know:
 
 - **It asks like your Mac does at first:** before it uses a new app, and before risky steps. **Stop asking on this computer** on its page turns on full control there.
 - **It connects as your own `ssh` does**, and can't answer questions. `ssh` to it has to work in a terminal without a password.
-- **Someone has to be signed in there, and the screen unlocked.** Skydeck wakes the display, but never unlocks it. Omarchy locks after a few idle minutes.
-- **It uses the real mouse and keyboard focus there.** Someone sitting at it will notice.
-- Long text goes in as a paste. Your clipboard there is put back.
+- **You have to be signed in there, and the screen unlocked.** Skydeck wakes the display and keeps it on while it works, but never unlocks it. A computer that locks when idle needs unlocking before the next request.
+- **On another Mac** you sign in over SSH as the person at its desktop. It works as on this Mac, without the Deck.
+- **On Omarchy it uses the real mouse and keyboard focus.** Someone sitting at it will notice. Long text goes in as a paste, and your clipboard there is put back.
 - Voice, the Deck and early starts are for your Mac only.
-- To stop using it, archive its space. To remove Cua Driver there, delete `~/.local/share/skydeck`.
+- To stop using it, archive its space. To remove Cua Driver there, delete `~/.local/share/skydeck`, or `/Applications/CuaDriver.app` on a Mac.
 
 ## Preferences
 

@@ -39,7 +39,7 @@ Pi's server keeps these, whatever the model says:
 
 ## What gets installed
 
-On a computer you add over SSH: Cua Driver alone, in `~/.local/share/skydeck`, with its usage data turned off.
+On a computer you add over SSH: Cua Driver alone. On Omarchy it goes in `~/.local/share/skydeck`, with its usage data turned off. On another Mac it goes in Applications, with the checks below; one that is there already is used as it is.
 
 - **Cua Driver 0.88.2**, from Cua's release, in Applications. Skydeck checks that it is the exact published file, signed by Cua and notarized by Apple. One you already have is used as it is.
 - **Skydeck's Mac app**, for voice, in `~/Library/Application Support/Skydeck`. It gets the same checks, against Skydeck's own signature.

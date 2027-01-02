@@ -13,7 +13,7 @@ helper/test.sh
 npm run check:mac
 ```
 
-It needs Node 26.15.1 or later. To run your copy in Pi, add its folder under **Plugins**, **Add plugin**. The tests use stand-ins and never touch your Mac's apps. `check:mac` does: it uses Calculator, a scratch file in TextEdit and the browser you have open, and times each step. Run it before a release and after a new Cua Driver.
+`npm run check:mac-there <host>` does the same on another Mac over SSH, with Calculator and TextEdit. It needs Node 26.15.1 or later. To run your copy in Pi, add its folder under **Plugins**, **Add plugin**. The tests use stand-ins and never touch your Mac's apps. `check:mac` does: it uses Calculator, a scratch file in TextEdit and the browser you have open, and times each step. Run it before a release and after a new Cua Driver.
 
 ## Where things are
 
@@ -31,7 +31,8 @@ It needs Node 26.15.1 or later. To run your copy in Pi, add its folder under **P
 | `loose-steps.ts` | Steps in a smaller model's words, made into Skydeck's own |
 | `preferences.ts`, `preferences.tsx` | What a person asked it to remember |
 | `pace.ts` | How fast a model reads, and lighter screens for a slow one |
-| `omarchy.ts`, `ssh.ts`, `remote.ts` | An Omarchy desktop over SSH: its driver, the line to it, and what it still needs |
+| `mac-there.ts`, `omarchy.ts` | Another Mac and an Omarchy desktop over SSH: their drivers |
+| `ssh.ts`, `remote.ts` | The line to a computer over SSH, and what it still needs |
 | `rail.tsx` | Skydeck's group in Pi's sidebar |
 | `space.ts`, `home.tsx`, `space-icon.tsx` | The Skydeck space, its page and its icon |
 | `computer-view.tsx`, `live-card.tsx`, `go-live.tsx` | The rest of what people see in Pi |
