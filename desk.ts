@@ -11,11 +11,13 @@ import type { Driver } from "./driver.ts";
 import { codeOf } from "./events.ts";
 import { LEAD_MS, middle, Way } from "./glide.ts";
 import { hud as deck } from "./hud.ts";
+import { comesLate, everyday, FIRST_PAGE, isSettings, NOT_EVERYDAY, pageAt } from "./pages.ts";
 import {
 	describe,
 	type Element,
 	isManagerPage,
 	isManagers,
+	isPersons,
 	isPi,
 	isSecret,
 	managerOf,
@@ -175,6 +177,15 @@ export class Desk {
 			this.#checkRunning();
 			const app = await this.#meant(args.app);
 			this.#hud.tell({ type: "status", mood: "acting", text: `Looking at ${app.name}` });
+			if (args.open !== undefined && isSettings(app.bundle)) {
+				const page = pageAt(args.open);
+				if (page === undefined) throw new Refused(NOT_EVERYDAY);
+				await this.#parts.driver.open(app.bundle, { url: page });
+				await pause(700);
+				const there = await this.#settled(await this.#read(app, false), RESTED_MS, 3_000);
+				await this.#raise(there.seen.window, there.seen.app);
+				return this.#whole(there, null);
+			}
 			if (args.open !== undefined) {
 				if (!/^https?:\/\//i.test(args.open)) throw new Refused("`open` takes an http or https address.");
 				await this.#openIn(app, args.open);
@@ -207,7 +218,13 @@ export class Desk {
 			if (name === "") {
 				// What they look at as they begin: read as it is, nothing brought forward.
 				const front = await this.#parts.driver.front();
-				const { seen, raw } = await this.#read(await this.#allowedApp(front || "nothing"), false);
+				const app = await this.#allowedApp(front || "nothing");
+				// System Settings is never turned to another page for this: they may be on one of their own.
+				const window = isSettings(app.bundle) ? await this.#front(app) : undefined;
+				const { seen, raw } =
+					window === undefined
+						? await this.#read(app, false)
+						: await this.#readWindow(app, window, false, undefined);
 				return this.#ahead(seen, text(raw.tree_markdown));
 			}
 			const app = await this.#allowedApp(name);
@@ -241,9 +258,10 @@ export class Desk {
 				const opened = await this.#read(before.app, false);
 				return this.#ahead(opened.seen, text(opened.raw.tree_markdown));
 			}
-			// A click in Pi may send words to an agent: that waits for all they say.
-			if (isPi(before.app.bundle) && "click" in step) throw new Refused("Not in Pi.");
 			const { seen } = await this.#read(before.app, false);
+			// In Pi only where the person lets agents steer it, and never while something there is theirs to answer.
+			if (isPi(before.app.bundle) && "click" in step && [...seen.elements.values()].some(isPersons))
+				throw new Refused("Pi asks them something.");
 			const taken: Step =
 				"click" in step
 					? { do: "click", on: openable(seen.elements, seen.frame).get(step.click)?.index ?? -1 }
@@ -318,8 +336,8 @@ export class Desk {
 	}
 
 	/** They said something new: a wait under way ends, so the agent hears it at once. */
-	hurry(said = ""): void {
-		this.#hurriedAt = Date.now();
+	hurry(said = "", cut = true): void {
+		if (cut) this.#hurriedAt = Date.now();
 		this.#said = said;
 		this.#doubted.clear();
 	}
@@ -389,6 +407,11 @@ export class Desk {
 						now = found.seen;
 						dirty = false;
 						step = { ...asked, on: found.element.index };
+					} else if (dirty && isSettings(now.app.bundle)) {
+						// The page may be another since the last step.
+						now = (await this.#again(now, base)).seen;
+						dirty = false;
+						if (asked.on !== undefined) step = { ...asked, on: sameNow(asked.on, base, now) };
 					} else if (asked.on !== undefined) {
 						step = { ...asked, on: sameNow(asked.on, base, now) };
 					}
@@ -656,9 +679,29 @@ export class Desk {
 			.map((each) => ({ pid: number(each.pid), id: number(each.window_id), title: text(each.title) }));
 	}
 
+	/** System Settings' window, on a page agents may use: it opens where it was left, which may be another. */
+	async #everydayPage(app: App): Promise<Window | undefined> {
+		const allowed = async () => {
+			const window = await this.#front(app);
+			if (window === undefined) return undefined;
+			return this.#readWindow(app, window, false, undefined).then(
+				({ seen }) => (seen.view === "" ? undefined : window),
+				() => undefined,
+			);
+		};
+		const now = await allowed();
+		if (now !== undefined) return now;
+		await this.#parts.driver.open(app.bundle, { url: FIRST_PAGE });
+		for (const until = Date.now() + OPEN_MS; Date.now() < until; await pause(200)) {
+			const there = await allowed();
+			if (there !== undefined) return { ...there, opened: true };
+		}
+		throw new Refused(NOT_EVERYDAY);
+	}
+
 	/** The app's front window. One without any is opened, in front if it takes that; `most`: how long that may take. */
 	async #window(app: App, most = OPEN_MS): Promise<Window> {
-		const open = await this.#front(app);
+		const open = isSettings(app.bundle) ? await this.#everydayPage(app) : await this.#front(app);
 		if (open !== undefined) return open;
 		const { pids, hidden } = await this.#running(app);
 		const began = Date.now();
@@ -683,7 +726,7 @@ export class Desk {
 	}
 
 	/** Reads window `window`; another app's that shows Pi is refused: there the agent could answer its own questions. */
-	async #readWindow(app: App, window: Window, picture: boolean, since: Seen | undefined): Promise<Read> {
+	async #readWindow(app: App, window: Window, picture: boolean, since: Seen | undefined, tries = 0): Promise<Read> {
 		if (!isPi(app.bundle) && /\bPi Roam\b/i.test(window.title)) throw new Refused(SHOWS_PI);
 		const { structured: raw, image } = await this.#call("get_window_state", {
 			pid: window.pid,
@@ -700,6 +743,15 @@ export class Desk {
 		this.#pictured = picture && image !== undefined;
 		const diff = since !== undefined && isDiff(raw);
 		const elements = elementsAfter(diff ? since.elements : undefined, raw);
+		// At every read, as a click may lead from one page to another.
+		const loose = diff ? looseAfter(since.loose, changesOf(raw)) : looseOf(text(raw.tree_markdown));
+		const title = text(raw.window_title) || window.title;
+		if (isSettings(app.bundle) && text(raw.snapshot_id) !== "" && !everyday(title, loose)) {
+			// What tells this page from the one under Privacy comes a moment after its title.
+			if (!comesLate(title) || tries >= 4) throw new Refused(NOT_EVERYDAY);
+			await pause(250);
+			return this.#readWindow(app, window, picture, undefined, tries + 1);
+		}
 		if (isManagerPage(elements.values(), elements)) {
 			throw new Refused("This tab shows a password manager: agents never see or operate one.");
 		}
@@ -713,7 +765,7 @@ export class Desk {
 			app,
 			window: { ...window, title: text(raw.window_title) || window.title },
 			elements,
-			loose: diff ? looseAfter(since.loose, changesOf(raw)) : looseOf(text(raw.tree_markdown)),
+			loose,
 			partial: raw.truncated === true || raw.elements_complete === false,
 			frame:
 				bounds === undefined

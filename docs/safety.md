@@ -6,7 +6,8 @@ What Skydeck allows, what it refuses, and what it can't prevent.
 
 Pi's server keeps these, whatever the model says:
 
-- **Only allowed apps.** Never password managers, System Settings, Keychain Access or Cua Driver, not even with full control. Pi only once you turn on **Steer Pi**.
+- **System Settings in part.** Everyday pages only: Wi-Fi, Bluetooth, sound, displays, appearance, wallpaper, dock, notifications, keyboard, mouse and battery. Privacy, security, passwords, accounts, sharing and every other page are refused. Pages are told by their English titles: on a Mac in another language all of them are refused.
+- **Only allowed apps.** Never password managers, Keychain Access or Cua Driver, not even with full control. Pi only once you turn on **Steer Pi**.
 - **In Pi, approvals stay yours.** The agent can't press buttons like Approve, Allow or Yes, or the ones that change its own permissions. While one shows, it can't press keys there either.
 - **Risky steps wait for you.** These are controls named like Send, Buy or Delete, controls without a name, Return, line breaks and unusual shortcuts. Your yes covers exactly those steps, once.
 - **A yes on the Deck needs a real click**, from your mouse or trackpad. One made by a program doesn't count, and neither does saying it out loud.

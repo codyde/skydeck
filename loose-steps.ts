@@ -112,6 +112,18 @@ export function stepOf(loose: LooseStep): Step {
 	};
 }
 
+/** What a call opens before its steps: said beside them, or as the first of them, as models do. */
+export function openOf<T extends { readonly open?: string; readonly steps: readonly LooseStep[] }>(
+	args: T,
+): { readonly open: string | undefined; readonly steps: readonly LooseStep[] } {
+	const [first, ...rest] = args.steps;
+	if (args.open !== undefined && args.open !== "") return { open: args.open, steps: args.steps };
+	const at = first?.text ?? first?.find;
+	return first !== undefined && /^(open|goto|go_to|navigate|openurl|open_url)$/i.test(first.do) && at !== undefined
+		? { open: at, steps: rest }
+		: { open: undefined, steps: args.steps };
+}
+
 /** All of a call's steps; it is refused whole when one can't be told or there are too many. */
 export function stepsOf(steps: readonly LooseStep[]): Step[] {
 	if (steps.length === 0 || steps.length > 20) throw new Error("Give 1 to 20 steps.");

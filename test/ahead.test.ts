@@ -140,4 +140,22 @@ it("has the small model that looks ahead in a session just made", async (t) => {
 	mac.say({ type: "said", text: "and scroll up" });
 	await waitFor(async () => ((await times(/ sent/g)) > out ? true : undefined));
 	await waitFor(async () => ((await times(/ done /g)) > done ? true : undefined));
+
+	// A wish they are done with goes out while they still say the next, and only the rest of it after.
+	const before = await times(/ sent/g);
+	mac.say({ type: "listening" });
+	for (const text of [
+		"show me the list",
+		"show me the list and then",
+		"show me the list and then scroll down",
+		"show me the list and then scroll down to the",
+	]) {
+		mac.say({ type: "heard", text });
+		await new Promise((resolve) => setTimeout(resolve, 120));
+	}
+	await waitFor(async () => ((await times(/ahead: a part of it sent/g)) === 1 ? true : undefined));
+	mac.say({ type: "said", text: "show me the list and then scroll down to the end" });
+	await waitFor(async () => ((await times(/ sent/g)) >= before + 2 ? true : undefined));
+	assert.equal(await times(/ahead: a part of it sent/g), 1, "once");
+	assert.equal(await times(/a part not sent/g), 0, await events());
 });

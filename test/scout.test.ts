@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { beforeEach, it } from "node:test";
 import type { App, Ask } from "../contract.ts";
 import { Desk } from "../desk.ts";
-import { appSaid, mayOpen, onlyNamed, openable, scoutStep, siteSaid, withoutApp } from "../scout.ts";
+import { appSaid, isOnly, mayOpen, onlyNamed, openable, scoutStep, siteMeant, siteSaid, withoutApp } from "../scout.ts";
 import { elementsAfter } from "../screen.ts";
 import { type FakeDriver, fakeDriver } from "./fake-driver.ts";
 
@@ -46,6 +46,16 @@ it("waits for the rest where the next word may make it another thing", () => {
 	assert.deepEqual(appSaid("open lighthouse and", APPS), { name: "Lighthouse", sure: true });
 	assert.deepEqual(appSaid("check lighthouse, then", APPS), { name: "Lighthouse", sure: true });
 	assert.equal(appSaid("check lighthouse", APPS), undefined);
+});
+
+it("takes a name that can only be the app at once, and one that may be more with care", () => {
+	const only = (name: string) => isOnly(name, ["Lighthouse theme", "Inbox"]);
+	assert.deepEqual(appSaid("open chrome", APPS, only), { name: "Google Chrome", sure: true });
+	assert.deepEqual(appSaid("find the logs in chrome", APPS, only), { name: "Google Chrome", sure: true });
+	assert.equal(appSaid("open the lighthouse theme", APPS, only), undefined);
+	assert.equal(siteMeant("go to railway.com and", []), "railway.com");
+	assert.equal(siteMeant("open gmail and", []), "mail.google.com");
+	assert.equal(siteMeant("check linear and", ["Linear"]), undefined);
 });
 
 it("opens nothing for an app only mentioned, half named, or refused", () => {

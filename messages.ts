@@ -103,7 +103,7 @@ export const messages = skydeckPlugin.messages({
 		activity: "Activity",
 		full: "Full control",
 		fullOff:
-			"Let the agent use any app without asking, and send, buy or delete when the task calls for it. Password managers and System Settings stay off limits, and so does Pi unless you turn on Steer Pi.",
+			"Let the agent use any app without asking, and send, buy or delete when the task calls for it. Password managers and the security pages of System Settings stay off limits, and so does Pi unless you turn on Steer Pi.",
 		fullOn:
 			"On. The agent uses any app without asking you. What it sees goes to your model provider. Stop still works at any time.",
 		remote: "Another computer",

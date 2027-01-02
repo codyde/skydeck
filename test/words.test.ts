@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fontsIn } from "../fonts.ts";
-import { stepOf, stepsOf } from "../loose-steps.ts";
+import { openOf, stepOf, stepsOf } from "../loose-steps.ts";
 import { inAWord } from "../pilot.ts";
 import { forgets, isSecret, isYes, preferencesPrompt, replaces, saysOutright } from "../preferences.ts";
 import { dayOf, firstLine, LAST_SESSION, lastRecap } from "../recaps.ts";
@@ -179,4 +179,11 @@ it("takes steps in a smaller model's words, and says which there are", () => {
 	assert.deepEqual(stepOf({ do: "click", on: 2, count: 1 }), { do: "click", on: 2, count: 1 });
 	assert.throws(() => stepOf({ do: "constructor" }), /one of click, type/);
 	assert.throws(() => stepsOf([]), /1 to 20/);
+});
+
+it("takes what is to be opened beside the steps or as the first of them", () => {
+	const click = { do: "click", find: "Dashboard" };
+	assert.deepEqual(openOf({ open: "https://a.com", steps: [click] }), { open: "https://a.com", steps: [click] });
+	assert.deepEqual(openOf({ steps: [{ do: "open", text: "Sound" }, click] }), { open: "Sound", steps: [click] });
+	assert.deepEqual(openOf({ steps: [click] }), { open: undefined, steps: [click] });
 });

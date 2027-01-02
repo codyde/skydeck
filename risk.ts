@@ -24,7 +24,7 @@ const NEVER: readonly RegExp[] = [
 	/^com\.earendil\./,
 	/^com\.trycua\./,
 	/^skydeck\./,
-	/^com\.apple\.(systempreferences|keychainaccess|Passwords|SecurityAgent|UserNotificationCenter)/i,
+	/^com\.apple\.(keychainaccess|Passwords|SecurityAgent|UserNotificationCenter)/i,
 	// On Linux: what asks for passwords, holds keys, or changes the system.
 	/seahorse|polkit|pinentry|gcr-prompter|gnome-keyring|kwallet|^org\.gnome\.Settings|gnome-control-center|systemsettings/i,
 	/1password|agilebits|bitwarden|lastpass|dashlane|keepass|nordpass|protonpass|proton\.pass/i,

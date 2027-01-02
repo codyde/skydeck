@@ -66,13 +66,12 @@ it("follows the person's choice, and the agent's own warning", () => {
 	assert.equal(reasonToAsk("never", [{ do: "click", on: 1 }], ELEMENTS, "a", true), "");
 });
 
-it("never operates Pi, the driver, password managers or System Settings", () => {
+it("never operates Pi, the driver, password managers or what asks for a password", () => {
 	for (const bundle of [
 		"com.earendil.pi-roam",
 		"com.trycua.driver",
 		"skydeck.helper",
 		"com.1password.1password",
-		"com.apple.systempreferences",
 		"com.apple.Passwords",
 		"",
 	]) {

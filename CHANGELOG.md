@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.29.0]
+
+- **It starts while you still speak, far more often.**
+  - Say "open railway.com and then go to the dashboard": the first part is done while you say the second, and the rest follows. Only what opens or shows something starts early; anything that sends, makes, changes or deletes waits until you are through.
+  - With Steer Pi on, it also opens things in Pi's window ahead of you, where it held back before. Never while Pi asks you something.
+  - An app whose name can mean nothing else opens at once; one that may ("Lighthouse", with a Lighthouse theme in sight) waits for the next word.
+  - A site you name opens in the browser you used last, also from another app.
+- **System Settings, for everyday things:** Wi-Fi, Bluetooth, sound, displays, appearance, wallpaper, dock, notifications, keyboard, mouse and battery. Privacy, security, passwords, accounts, sharing and every other page stay off limits, and it never turns a page you have open. English only for now.
+- The agent can open an address and act on it in one go.
+
 ## [0.28.4]
 
 - The changelog is whole again: 0.28.3 went out with an empty one.
