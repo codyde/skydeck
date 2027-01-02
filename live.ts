@@ -304,6 +304,8 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: (host: s
 			activity: self.derive([activity], ([value]) => [...value]),
 			hurry: async ({ said }) => {
 				desk.hurry(said);
+				// From here on it is thinking about this; the time before was theirs.
+				ended = Date.now();
 				return null;
 			},
 			appNames: () => said(() => desk.apps()),

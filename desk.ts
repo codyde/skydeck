@@ -623,24 +623,37 @@ export class Desk {
 
 	/** The app's front window, if it has one. */
 	async #front(app: App): Promise<Window | undefined> {
-		if (this.#parts.driver.windows !== undefined) return (await this.#parts.driver.windows(app.bundle))[0];
+		return (await this.#fronts(app))[0];
+	}
+
+	/** The window last worked in, of each app: gone back to also from another desktop, where it is in full screen. */
+	readonly #worked = new Map<string, number>();
+
+	/** The app's windows, the front one first. */
+	async #fronts(app: App): Promise<readonly Window[]> {
+		if (this.#parts.driver.windows !== undefined) return this.#parts.driver.windows(app.bundle);
 		const { pids } = await this.#running(app);
 		const found = await Promise.all(
 			pids.map(async (pid) => rows((await this.#call("list_windows", { pid })).structured.windows)),
 		);
 		const all = found.flat();
-		const front = all
+		const last = all.find(
+			(each) => number(each.window_id) === this.#worked.get(app.bundle) && each.is_on_screen !== true,
+		);
+		// With the app in front they see its windows here, and mean those.
+		const back = last !== undefined && (await this.#parts.driver.front().catch(() => "")) !== app.bundle;
+		const first = (each: object) => Number(back && each === last);
+		return all
 			.filter((each) => !isStrip(each, all))
 			.filter((each) => each.kind === undefined && (each.layer === 0 || each.layer === 8))
 			.filter((each) => each.is_on_screen === true || text(each.title) !== "")
 			.sort(
 				(a, b) =>
+					first(b) - first(a) ||
 					Number(b.is_on_screen === true) - Number(a.is_on_screen === true) ||
 					number(b.z_index) - number(a.z_index),
-			)[0];
-		return front === undefined
-			? undefined
-			: { pid: number(front.pid), id: number(front.window_id), title: text(front.title) };
+			)
+			.map((each) => ({ pid: number(each.pid), id: number(each.window_id), title: text(each.title) }));
 	}
 
 	/** The app's front window. One without any is opened, in front if it takes that; `most`: how long that may take. */
@@ -726,6 +739,14 @@ export class Desk {
 		if (host !== 0 && host !== window.id) {
 			const behind = await this.#readWindow(app, { pid: window.pid, id: host, title: "" }, picture, undefined);
 			if (behind.seen.view !== "") return behind;
+		}
+		// What lies in front may be nothing but a cover macOS or the app lays over its window: the next one that has a name
+		// and can be read is the one they see.
+		for (const next of (await this.#fronts(app))
+			.filter(({ id, title }) => id !== window.id && title !== "")
+			.slice(0, 2)) {
+			const under = await this.#readWindow(app, next, picture, undefined);
+			if (under.seen.view !== "") return under;
 		}
 		this.#seen = undefined;
 		throw new Refused(`${app.name}'s front window can't be read now. Wait a moment and look again.`);
@@ -849,13 +870,18 @@ export class Desk {
 	/** Each process's app, as the driver last listed them. */
 	#whose = new Map<number, App>();
 
+	/** The windows they had in sight in this session of work, by number. */
+	readonly #met = new Set<number>();
+
 	/** A line on the other windows they see, before a window's own text; `""`: none, or not to be told. */
 	async #beside(seen: Seen): Promise<string> {
 		// Another computer's has its own ways; and it is a help, never worth a failure.
 		if (this.#parts.driver.windows !== undefined) return "";
 		try {
 			const { structured } = await this.#call("list_windows", {});
-			const shown = rows(structured.windows).filter((each) => each.layer === 0 && each.is_on_screen === true);
+			const shown = rows(structured.windows).filter(
+				(each) => each.layer === 0 && (each.is_on_screen === true || text(each.title) !== ""),
+			);
 			if (shown.some(({ pid }) => !this.#whose.has(number(pid)))) {
 				const { structured: listed } = await this.#call("list_apps", {});
 				this.#whose = new Map(
@@ -878,10 +904,16 @@ export class Desk {
 					(full || isPi(whose.bundle) || apps.some(({ bundle }) => bundle === whose.bundle));
 				const box = { x: number(bounds.x), y: number(bounds.y), w: number(bounds.width), h: number(bounds.height) };
 				return [
-					{ id: number(each.window_id), app, title: told ? text(each.title) : "", box, z: number(each.z_index) },
+					{
+						id: number(each.window_id),
+						app,
+						title: told ? text(each.title) : "",
+						box,
+						z: each.is_on_screen === true ? number(each.z_index) : -1,
+					},
 				];
 			});
-			const line = inSight(placed, seen.window.id);
+			const line = inSight(placed, seen.window.id, this.#met);
 			return line === "" ? "" : `${line}\n`;
 		} catch {
 			return "";
@@ -919,6 +951,7 @@ export class Desk {
 		this.#hud.used();
 		if (this.#raised.id === window.id && this.#raised.turn === this.#hud.turn) return;
 		this.#raised = { id: window.id, turn: this.#hud.turn };
+		this.#worked.set(app.bundle, window.id);
 		this.#hud.tell({ type: "window", id: window.id });
 		// macOS may take a second to go to another desktop: the app comes along while the steps begin. Its exact window
 		// only where it has several.
@@ -934,7 +967,7 @@ export class Desk {
 				return;
 			}
 		}
-		await this.#stay(window);
+		await this.#stay(window, app);
 	}
 
 	/** Draws around what a step acts on, while the Mac shows it. */
@@ -1004,20 +1037,40 @@ export class Desk {
 	}
 
 	/** Has the window in front, and leaves it there. */
-	async #stay(window: Window): Promise<void> {
-		await this.#call("bring_to_front", { pid: window.pid, window_id: window.id }).catch(() => undefined);
+	async #stay(window: Window, app: App): Promise<void> {
+		const bring = () => this.#call("bring_to_front", { pid: window.pid, window_id: window.id });
+		try {
+			await bring();
+		} catch {
+			if (this.#parts.driver.windows !== undefined) return;
+			// On a desktop of its own, as in full screen, the driver can't reach it: macOS itself goes there with the app.
+			await this.#parts.driver.open(app.bundle).catch(() => undefined);
+			const there = async (most: number) => {
+				for (const until = Date.now() + most; Date.now() < until; await pause(120))
+					if ((await this.#fronts(app).catch(() => []))[0]?.id === window.id) return true;
+				return false;
+			};
+			if (await there(700)) return;
+			// It went to another of its windows: every app lists them all in its Window menu.
+			const from = (await this.#fronts(app).catch(() => [])).find(({ id }) => id !== window.id);
+			if (from !== undefined && window.title !== "") {
+				const path = ["Window", window.title];
+				await this.#call("invoke_menu", { pid: from.pid, window_id: from.id, path }).catch(() => undefined);
+			}
+			if (!(await there(1_500))) await bring().catch(() => undefined);
+		}
 	}
 
 	/** Takes a step, once more in front where the app takes nothing behind the others: nothing was done before that. */
 	async #inFront(step: Step, seen: Seen): Promise<string> {
 		// The driver goes there and back for each such step: with the app in front to stay, it needn't.
-		if (step.front === true) await this.#stay(seen.window);
+		if (step.front === true) await this.#stay(seen.window, seen.app);
 		try {
 			return await this.#take(step, seen);
 		} catch (error) {
 			const again = step.front !== true && ["click", "type", "key", "scroll", "drag"].includes(step.do);
 			if (!again || !/background_unavailable/.test(why(error))) throw error;
-			await this.#stay(seen.window);
+			await this.#stay(seen.window, seen.app);
 			return `${await this.#take({ ...step, front: true }, seen)}, in front`;
 		}
 	}
@@ -1075,7 +1128,7 @@ export class Desk {
  */
 export function isStrip(window: Record<string, unknown>, all: readonly Record<string, unknown>[]): boolean {
 	const own = window.bounds as Record<string, unknown> | undefined;
-	if (text(window.title) !== "" || own === undefined || number(own.height) > 120) return false;
+	if (text(window.title) !== "" || own === undefined) return false;
 	return all.some((each) => {
 		const under = each.bounds as Record<string, unknown> | undefined;
 		return (
@@ -1085,7 +1138,7 @@ export function isStrip(window: Record<string, unknown>, all: readonly Record<st
 			number(under.x) === number(own.x) &&
 			[number(own.y), number(own.y) + number(own.height)].includes(number(under.y)) &&
 			number(under.width) === number(own.width) &&
-			number(under.height) > number(own.height) * 2
+			number(under.height) > number(own.height) * 3
 		);
 	});
 }

@@ -232,7 +232,6 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 		/** When the Deck was last told something, and when that was more than that it still thinks. */
 		let toldAt = 0;
 		let busyAt = 0;
-		const spokeAt = () => busyAt;
 		const tell = (
 			message:
 				| HudMessage
@@ -496,12 +495,12 @@ export function servePilot(host: FacetHost<PiRoamPrincipal>): void {
 					if (state === "working") {
 						worked = true;
 						// A long thought says so: silence looks like a hang.
-						const quiet = Date.now() - toldAt;
+						const quiet = Date.now() - Math.max(toldAt, started);
 						if (stay && speech === undefined && quiet > QUIET_LONG_MS)
 							tell({
 								type: "status",
 								mood: "thinking",
-								text: `Still thinking… ${Math.round((Date.now() - spokeAt()) / 1000)} s`,
+								text: `Still thinking… ${Math.round((Date.now() - Math.max(busyAt, started)) / 1000)} s`,
 							});
 						await offer(session).catch((error: unknown) => log(`not asked on the Mac: ${why(error)}`));
 					}
