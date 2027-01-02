@@ -31,6 +31,8 @@ export type Driver = {
 	running(bundle: string): Promise<readonly Running[]>;
 	/** The app's windows, the one used last first, where a process may have several apps' windows. */
 	windows?(bundle: string): Promise<readonly { readonly id: number; readonly pid: number; readonly title: string }[]>;
+	/** The screens, each without its menu bar and Dock, in points from the first one's top left. */
+	screens?(): Promise<readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[]>;
 	/** The bundle of the app in front; `""`: not known. */
 	front(): Promise<string>;
 	close(): void;
@@ -234,6 +236,17 @@ export function cuaDriver(): Driver {
 			const found = (await asked(["find", `bundleid=${bundle}`])).match(ASN) ?? [];
 			const told = await Promise.all(found.map((each) => asked(["info", "-only", "pid,ApplicationType", each])));
 			return told.flatMap(runningOf);
+		},
+		screens: async () => {
+			if (TEST()) return [{ x: 0, y: 30, w: 1440, h: 830 }];
+			const script =
+				"ObjC.import('AppKit'); const all = $.NSScreen.screens; const top = all.objectAtIndex(0).frame.size.height; const out = []; for (let i = 0; i < all.count; i++) { const f = all.objectAtIndex(i).visibleFrame; out.push([f.origin.x, top - f.origin.y - f.size.height, f.size.width, f.size.height]); } JSON.stringify(out)";
+			const told = await new Promise<string>((resolve, reject) =>
+				execFile("/usr/bin/osascript", ["-l", "JavaScript", "-e", script], { timeout: 5_000 }, (error, out) =>
+					error === null ? resolve(out) : reject(new DriverError("The screens can't be told.")),
+				),
+			);
+			return (JSON.parse(told) as [number, number, number, number][]).map(([x, y, w, h]) => ({ x, y, w, h }));
 		},
 		front: async () => {
 			if (TEST()) return (await listed(self)).find(({ active }) => active)?.bundle_id ?? "";

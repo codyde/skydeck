@@ -198,6 +198,9 @@ export function serveWork(host: FacetHost<PiRoamPrincipal>, makeDriver: (host: s
 				open: (bundle, how) => driver().open(bundle, how),
 				running: (bundle) => driver().running(bundle),
 				front: () => driver().front(),
+				get screens() {
+					return driver().screens;
+				},
 				get windows() {
 					return driver().windows;
 				},

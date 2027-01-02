@@ -3,6 +3,7 @@
 // tool takes any word, and one that says nothing here is answered with the words there are. Pure.
 import { arr, bool, num, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 import type { Step } from "./contract.ts";
+import { placeStep } from "./place.ts";
 
 export const LooseStep = obj({
 	do: str(),
@@ -22,6 +23,8 @@ export const LooseStep = obj({
 	gone: opt(bool()),
 	ms: opt(num()),
 	front: opt(bool()),
+	/** place: whose window, when not the one worked in. */
+	app: opt(str()),
 });
 export type LooseStep = Static<typeof LooseStep>;
 
@@ -70,6 +73,8 @@ const within = (value: number, min: number, max: number) => Math.min(max, Math.m
 /** One step in Skydeck's words; throws, saying which there are, for one it can't tell. */
 export function stepOf(loose: LooseStep): Step {
 	const word = loose.do.toLowerCase().replaceAll(/[^a-z]/g, "");
+	if (/^(place|arrange|tile|snap|resize|movewindow|placewindow)$/.test(word))
+		return placeStep(loose.text ?? loose.direction ?? loose.find ?? "", loose.app);
 	const placed =
 		loose.on !== undefined || loose.find !== undefined || (loose.x !== undefined && loose.y !== undefined);
 	// "press Return" is a key, "press Send" a click.
@@ -82,7 +87,7 @@ export function stepOf(loose: LooseStep): Step {
 				: undefined;
 	if (same === undefined)
 		throw new Error(
-			`There is no step “${loose.do.slice(0, 60)}”. \`do\` is one of ${DOES.join(", ")}; a double-click is click with \`count\` 2, a right-click is click with \`button\` right.`,
+			`There is no step “${loose.do.slice(0, 60)}”. \`do\` is one of ${DOES.join(", ")}, place; a double-click is click with \`count\` 2, a right-click is click with \`button\` right.`,
 		);
 	const { on, x, y, toX, toY, find, text, key, path, direction, amount, button, count, gone, ms, front } = loose;
 	if (on !== undefined && (!Number.isInteger(on) || on < 0)) throw new Error("`on` is a [number] of the view.");

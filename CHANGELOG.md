@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.30.0]
+
+- **Pi in a browser**, also another computer's, can be steered as Pi's own window once **Steer Pi** is on. The same things stay yours there: answering Pi's questions, and changing what agents may do.
+- **Windows go where you say:** "this on the left half, Pi on the right" is one step each, and takes no menus. Halves, quarters, thirds, the middle or the whole screen.
+- Fixed: the first part of a sentence could be handed to the agent twice.
+- What began to open as you finished is waited for a moment and told to the agent, which went on from an old view before.
+- While you speak, only sites Skydeck knows or you were on are opened: a misheard address waits for the agent.
+- What was opened ahead by itself is no longer asked of the agent again.
+- Waits for a window to settle, and for words that aren't there, end sooner.
+- A model chosen for live sessions starts without extra thinking where it can: the same answers in the cases tried, and faster.
+
 ## [0.29.0]
 
 - **It starts while you still speak, far more often.**

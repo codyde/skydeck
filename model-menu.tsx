@@ -37,7 +37,7 @@ export function ModelMenu({
 		if (next === undefined) return;
 		// Live work wants the quickest answer there is.
 		const thinking =
-			(["low", "off", "minimal", "medium"] as const).find((each) => next.info.thinkingLevels.includes(each)) ??
+			(["off", "low", "minimal", "medium"] as const).find((each) => next.info.thinkingLevels.includes(each)) ??
 			next.info.thinkingLevels[0] ??
 			"off";
 		onChange?.({ provider: next.provider, model: next.info.model, thinking });
