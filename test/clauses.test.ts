@@ -13,6 +13,7 @@ it("hands on a wish once the next has begun", () => {
 			"okay can you go to the lightrail project and look at the logs",
 		],
 		["scroll down and click the first", "scroll down"],
+		["switch back to Chrome and find the", "switch back to Chrome"],
 	] as const)
 		assert.equal(finished(said), part, said);
 });
@@ -31,6 +32,7 @@ it("waits with everything else", () => {
 		"make a new thread and open the logs",
 		"click send and go to the inbox",
 		"go in and tell me what",
+		"switch my account over to work and open the inbox",
 		"open the and then go to",
 	])
 		assert.equal(finished(said), "", said);

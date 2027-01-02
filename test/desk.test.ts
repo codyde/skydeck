@@ -562,3 +562,13 @@ it("takes no notice of the small thing a browser shows for a link", () => {
 	assert.ok(isBubble(bubble, [bubble, page, other]));
 	assert.ok(!isBubble(page, [bubble, page]) && !isBubble(other, [other, page]), "all there is of its app");
 });
+
+it("takes a number without a view for what it was in the window it showed last", async () => {
+	settings.ask = "never";
+	driver.extra = [{ label: "Inbox" }, { label: "Drafts" }];
+	await desk.see({ app: "Notes" });
+	// One came before it meanwhile: 6 is another now.
+	driver.extra = [{ label: "New" }, { label: "Inbox" }, { label: "Drafts" }];
+	const { report } = await desk.run({ app: "Notes", steps: [{ do: "click", on: 6 }] });
+	assert.match(report, /click “Drafts”: sent/);
+});

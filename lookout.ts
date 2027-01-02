@@ -13,10 +13,17 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { defineExtension, defineTask, ROOT_CONVERSATION_ID } from "@earendil-works/pi-roam/v1/worker";
+import {
+	defineExtension,
+	defineTask,
+	GenerationTask,
+	hook,
+	ROOT_CONVERSATION_ID,
+} from "@earendil-works/pi-roam/v1/worker";
 import { SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Beside, closeAside, failureOf, mainModel, openAside, placeSummary, recent } from "./aside.ts";
 import { DIRECTED, pick, SCOUTS } from "./choices.ts";
+import { withoutOldLooks } from "./forget.ts";
 import { Lookout, NOT_OFFERED } from "./lookout-contract.ts";
 import { KeptModels } from "./models-kept.ts";
 import { isSlow, setSlow, unread } from "./pace.ts";
@@ -52,8 +59,12 @@ const Lend = defineTask<null, { phase: "lend" }, null>({
 		runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
 });
 
-/** Installed in every conversation, with nothing in it but the two tasks. */
-export const LENDING = defineExtension({ name: skydeckPlugin.id("lending"), tasks: [Lend, Beside] });
+/** Installed in every conversation: the two tasks, and what a live session forgets of old screens. */
+export const LENDING = defineExtension({
+	name: skydeckPlugin.id("lending"),
+	tasks: [Lend, Beside],
+	hooks: [hook(GenerationTask, { beforeRequest: ({ messages }) => ({ messages: withoutOldLooks(messages) }) })],
+});
 
 type AnyOf = ReturnType<ModelsNow["getModels"]>[number];
 

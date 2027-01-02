@@ -194,6 +194,9 @@ const plain = (words: string) =>
 		.trim()
 		.toLowerCase();
 
+/** Whether anything in a window can be acted on: one without says something, and covers the one they mean. */
+export const hasControls = (elements: Elements): boolean => [...elements.values()].some(({ role }) => ACTED.test(role));
+
 const ACTED =
 	/^AX(Button|Link|MenuItem|MenuButton|PopUpButton|CheckBox|RadioButton|TextField|TextArea|ComboBox|Tab|Row|Cell|DisclosureTriangle)/;
 

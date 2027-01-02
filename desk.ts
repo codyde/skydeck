@@ -37,6 +37,7 @@ import {
 	type Elements,
 	elementsAfter,
 	finding,
+	hasControls,
 	isDiff,
 	lean,
 	moved,
@@ -291,6 +292,7 @@ export class Desk {
 
 	async #ahead(seen: Seen, tree: string): Promise<Ahead> {
 		this.#keep(seen);
+		this.#told = seen;
 		const words = `${await this.#beside(seen)}${lean(readable(tree, seen.elements, seen.frame))}`;
 		return {
 			view: seen.view,
@@ -308,7 +310,8 @@ export class Desk {
 			args.view === undefined
 				? await this.#inTurn(async () => {
 						this.#checkRunning();
-						return this.#keep((await this.#read(await this.#meant(args.app), false)).seen);
+						const known = await this.#known(args);
+						return known ?? this.#keep((await this.#read(await this.#meant(args.app), false)).seen);
 					})
 				: this.#current(args.view);
 		const { ask, full } = this.#parts.settings();
@@ -366,9 +369,10 @@ export class Desk {
 		return this.#inTurn(async () => {
 			this.#checkRunning();
 			if (stopped()) return { report: STOPPED, look: null };
+			const known = await this.#known(args);
 			const base =
 				args.view === undefined
-					? this.#keep((await this.#read(await this.#meant(args.app), true)).seen)
+					? (known ?? this.#keep((await this.#read(await this.#meant(args.app), true)).seen))
 					: this.#current(args.view);
 			this.#checkAllowed(base.app);
 			const { full, ask } = this.#parts.settings();
@@ -391,7 +395,8 @@ export class Desk {
 			const aimed = args.steps.map((step) => this.#aimed(step, base) ?? step);
 			const report: string[] = [];
 			let mark: Shot["mark"] = null;
-			let now = base;
+			// Read since by something else: its numbers are looked up anew, each meaning what it did then.
+			let now = base === this.#seen ? base : this.#keep((await this.#again(base, base)).seen);
 			/** Whether a step was taken since `now` was read. */
 			let dirty = false;
 			for (const [index, asked] of args.steps.entries()) {
@@ -524,7 +529,11 @@ export class Desk {
 			// The steps were taken whatever the look says: its failure is reported, never thrown.
 			try {
 				const after = await this.#settled(await this.#again(base, base), 0, SETTLE_MAX_MS);
-				const look = await this.#after(args.view === undefined ? undefined : base, after.seen, mark);
+				const look = await this.#after(
+					args.view === undefined && known === undefined ? undefined : base,
+					after.seen,
+					mark,
+				);
 				this.#hud.tell({ type: "status", mood: "thinking", text: "Thinking…" });
 				return { report: report.join("\n"), look };
 			} catch (error) {
@@ -589,6 +598,20 @@ export class Desk {
 		if (this.#parts.settings().paused) {
 			throw new Refused("A person stopped this computer. End your turn: only they can resume it.");
 		}
+	}
+
+	/** The window the agent was shown last: what its [numbers] are of, also when it only names the app. */
+	#told: Seen | undefined;
+
+	/** That window, for steps with [numbers] and no view, in the same app; undefined: they name no number, or none was shown. */
+	async #known(args: RunArgs): Promise<Seen | undefined> {
+		const told = this.#told;
+		if (args.view !== undefined || told === undefined || !args.steps.some(({ on }) => on !== undefined))
+			return undefined;
+		const app = args.app === undefined ? told.app : await this.#meant(args.app);
+		if (app.bundle !== told.app.bundle) return undefined;
+		// Another window of the app by now: what is there is read, and a number may be refused.
+		return (await this.#front(app))?.id === told.window.id ? told : undefined;
 	}
 
 	#current(view: string): Seen {
@@ -823,6 +846,15 @@ export class Desk {
 			return this.#read(app, picture);
 		}
 		const read = await this.#readWindow(app, window, picture, undefined);
+		// A note laid over the window, with nothing to press in it: the window under it is meant.
+		const note = window.title === "" && read.seen.view !== "" && !hasControls(read.seen.elements);
+		const under = note
+			? (await this.#fronts(app)).find(({ id, title }) => id !== window.id && title !== "")
+			: undefined;
+		if (under !== undefined) {
+			const main = await this.#readWindow(app, under, picture, undefined);
+			if (main.seen.view !== "" && hasControls(main.seen.elements)) return main;
+		}
 		if (read.seen.view !== "") return read;
 		// A tip or popover in front has no controls of its own: the driver names the window it belongs to.
 		const host = number(read.raw.ax_host_window_id);
@@ -835,8 +867,8 @@ export class Desk {
 		for (const next of (await this.#fronts(app))
 			.filter(({ id, title }) => id !== window.id && title !== "")
 			.slice(0, 2)) {
-			const under = await this.#readWindow(app, next, picture, undefined);
-			if (under.seen.view !== "") return under;
+			const below = await this.#readWindow(app, next, picture, undefined);
+			if (below.seen.view !== "") return below;
 		}
 		this.#seen = undefined;
 		throw new Refused(`${app.name}'s front window can't be read now. Wait a moment and look again.`);
@@ -1051,6 +1083,7 @@ export class Desk {
 
 	#look({ seen, image }: Read, words: string, mark: Shot["mark"], picture: boolean): Look {
 		this.#keep(seen);
+		this.#told = seen;
 		if (image !== undefined) {
 			this.#lastImage = image;
 			this.#parts.show({ app: seen.app.name, title: seen.window.title, image, mark });

@@ -7,7 +7,7 @@ const LEAD =
 	"(?:(?:ok(?:ay)?|so|um+|uh+|hey|now|please|then|and|also|can you|could you|would you|i want you to|i need you to|let's|lets|go ahead and|just)[,\\s]+)*";
 /** What only brings something up: done early it can do no harm, should they change their mind. */
 const SHOWS = new RegExp(
-	`^${LEAD}(?:go|open|pull up|bring up|show|look|check|scroll|switch|jump|head|navigate|visit|find|click|select|expand)\\b`,
+	`^${LEAD}(?:go|open|pull up|bring up|show|look|check|scroll|switch(?=\\s+(?:back\\s+|over\\s+)?to\\b)|jump|head|navigate|visit|find|click|select|expand)\\b`,
 	"i",
 );
 /** A new wish begins: a joint with a verb after it, and something after that. */
