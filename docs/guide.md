@@ -96,7 +96,7 @@ Skydeck can work on another computer you reach over SSH, while you type in Pi on
 2. Do what its page asks for:
    - **Another Mac:** unlock its screen, there or with Screen Sharing. **Install** puts Cua Driver in its Applications folder. Then turn on Cua Driver under Accessibility and Screen Recording on that Mac: **Open settings there** brings up the page on its screen. Click it once more when both are on, and click **Allow** when macOS asks whether Cua Driver may record the screen.
    - **Omarchy:** **Install** puts Cua Driver in your home folder there. The box also needs `wtype` and `wl-clipboard`, which Omarchy has.
-3. Click **Type a request**: "open the browser and find the latest Omarchy release".
+3. Click **Type a request**: "open the browser and find the latest Omarchy release". Or say where in any chat: "on the studio, open Calculator". A chat starts with no apps allowed there, whatever you allowed on the computer's own page.
 
 Good to know:
 

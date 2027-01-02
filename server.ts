@@ -8,6 +8,7 @@ import {
 	type FacetHost,
 	type FacetSelf,
 	forbidden,
+	invalid,
 	type PiRoamPrincipal,
 	sessionOf,
 	until,
@@ -22,6 +23,7 @@ import {
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
+import { added, meant } from "./added.ts";
 import { AllowApp, AllowSteps, ComputerKind, type RemoteSystem } from "./contract.ts";
 import { cuaDriver, type Driver } from "./driver.ts";
 import { serveFonts } from "./fonts.ts";
@@ -163,13 +165,24 @@ export function serveComputers(
 				removeApp: (args, ctx) => work.removeApp(args, ctx),
 			};
 		},
-		making: async ({ workspace, by }, ctx) => {
+		making: async ({ thing, workspace, by, input: { on } }, ctx) => {
 			const caller = callerOf(by);
-			if (caller.kind === "server") return;
+			const place = async () => {
+				if (on === undefined) return;
+				const all = await added(ctx);
+				const there = meant(on, all);
+				if (there === undefined)
+					throw invalid(
+						"args",
+						`skydeck: no computer “${on}” was added. ${all.length === 0 ? "There is none yet" : `There is ${[...new Set(all.map(({ name }) => name))].join(", ")}`}; a person adds one in Skydeck settings, under Another computer`,
+					);
+				await (await ctx.get(Work, { computer: thing })).setHost({ host: there.host }, ctx);
+			};
+			if (caller.kind === "server") return place();
 			const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
 			const answer =
 				device === "" ? undefined : await machineAnswer(await ctx.get(Things, {}), workspace, device, caller, ctx);
-			if (machineAvailable(caller, answer)) return;
+			if (machineAvailable(caller, answer)) return place();
 			throw forbidden("skydeck: a computer operates this Mac, and the maker may not use This device here", {
 				message: messages.message("needsDevice"),
 			});

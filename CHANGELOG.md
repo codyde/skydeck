@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.34.0]
+
+- **"On the studio" works in any chat.** Once you added a computer, an agent in any chat that may use this Mac can work on it by its name. It asks before each app there, as in the computer's own space. Before, a chat always worked on the Mac Pi runs on, even when it had named its Computer after the other one.
+- An agent is no longer told that another Mac is a Linux desktop in the first moment, before that computer answered.
+
 ## [0.33.0]
 
 - **Another Mac, over SSH.** Add it under **Another computer** in **Skydeck settings**, and type in Pi here what you want done there. It gets a Skydeck space of its own, with its own allowed apps, and works as on this Mac, without the Deck and voice. Cua Driver has to be allowed there once, under Accessibility and Screen Recording.

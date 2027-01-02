@@ -457,7 +457,7 @@ export const RemoteSystem = oneOf("", "linux", "mac");
 export type RemoteSystem = Static<typeof RemoteSystem>;
 
 /** Version 10: that computer may be another Mac. */
-export const ComputerKind = ComputerKindV9.evolve((e) =>
+const ComputerKindV10 = ComputerKindV9.evolve((e) =>
 	e.addState("system", RemoteSystem).changeTick("read", {
 		gives: [
 			"paused",
@@ -480,6 +480,12 @@ export const ComputerKind = ComputerKindV9.evolve((e) =>
 		],
 	}),
 );
+
+/**
+ * Version 11: one is made for another computer at once: `on`, the name or host of one a person added (left out:
+ * this Mac).
+ */
+export const ComputerKind = ComputerKindV10.evolve((e) => e, { input: obj({ on: opt(str({ min: 1, max: 300 })) }) });
 
 /**
  * A Skydeck space: a Computer, and a thread for each live session had with it. Ones from before 0.13 are projects that
