@@ -6,11 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, ThingsList, until } from "@earendil-works/pi-roam/v1";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { openPage, owner } from "@earendil-works/pi-roam/v1/testing";
+import { Computers } from "../../computers.ts";
 import { ComputerKind } from "../../contract.ts";
 import { Work } from "../../live.ts";
+import { openThing } from "../open-thing.ts";
 import { pluginCopy } from "../plugin-copy.ts";
 
 const ROOT = await pluginCopy();
@@ -52,10 +54,10 @@ it("stops, resumes, and keeps what needs a yes", async (t) => {
 	await page.browser.wait(`${button("Resume")} !== undefined`);
 	await page.browser.click("[data-skydeck-stop]");
 	await page.browser.wait(`${button("Stop")} !== undefined`);
-	await page.browser.click('[data-skydeck-ask="every"]');
-	await page.browser.wait(`${button("Every step")}.getAttribute("aria-pressed") === "true"`);
-	await page.browser.click("[data-skydeck-full]");
-	await page.browser.wait(`document.querySelector('[data-skydeck-full="on"]') !== null`);
+	// What few need is folded away.
+	await page.browser.evaluate(
+		'for (const each of document.querySelectorAll("[data-skydeck-more], [data-skydeck-advanced]")) each.open = true',
+	);
 	await page.browser.click("[data-skydeck-steer]");
 	await page.browser.wait(`document.querySelector('[data-skydeck-steer="on"]') !== null`);
 	await page.browser.wait(
@@ -115,49 +117,95 @@ it("adds a computer over SSH, says what it needs, and takes requests by typing",
 		if (folder !== undefined) await page.browser.screenshot(join(folder, `${name}.png`));
 	};
 	await page.open(path);
+	// A space's page has the list.
+	const { host } = page.server;
+	const as = <T>(work: Parameters<typeof host.root<T>>[0]) => host.root(work, context, { principal: page.as });
+	await page.browser.wait('document.querySelector("[data-skydeck-view-settings]") !== null');
+	await page.browser.click("[data-skydeck-view-settings]");
+	await page.browser.wait('document.querySelector("[data-skydeck-add-computer]") !== null');
+	await page.browser.click("[data-skydeck-add-computer]");
+	await page.browser.wait('document.querySelector("[data-skydeck-remote-add]") !== null');
+	await page.browser.evaluate(
+		'(() => { const at = document.querySelector("[data-skydeck-remote-pick]"); if (at === null) return; at.value = "\\n"; at.dispatchEvent(new Event("change", { bubbles: true })); })()',
+	);
 	await page.browser.wait('document.querySelector("[data-skydeck-remote-add] input") !== null');
-	await page.browser.evaluate('document.querySelector("[data-skydeck-remote-add]").scrollIntoView()');
-
 	await page.browser.type("[data-skydeck-remote-add] input", "me@box");
 	await shot("remote-add");
-	await page.browser.click("[data-skydeck-remote-add] button");
-	await page.browser.wait(`document.querySelector('[data-skydeck-remote="missing"]') !== null`);
-	await page.browser.wait(
-		`document.querySelector("[data-skydeck-home]") !== null && document.body.textContent.includes("runner")`,
-	);
+	await page.browser.click('[data-skydeck-remote-add] button[type="submit"]');
+	const row = '[data-skydeck-computer="me@box"]';
+	const stands = (state: string) =>
+		page.browser.wait(`document.querySelector('${row} [data-skydeck-computer-state="${state}"]') !== null`);
+	await stands("missing");
+	assert.match(await page.browser.evaluate(`document.querySelector('${row}').textContent`), /runner/);
 	await shot("remote-missing");
 	is("locked");
-	await page.browser.click("[data-skydeck-remote-fix]");
-	await page.browser.wait(`document.querySelector('[data-skydeck-remote="locked"]') !== null`);
-	await shot("remote-locked");
+	await page.browser.click(`${row} [data-skydeck-computer-fix]`);
+	await stands("locked");
 	is("ready");
-	await page.browser.click("[data-skydeck-remote-fix]");
-	await page.browser.wait(
-		`document.querySelector("[data-skydeck-home]")?.textContent.includes("Type what you want done on runner")`,
-	);
-	await page.browser.wait('document.querySelector("[data-skydeck-remote]") === null');
-	assert.equal(await page.browser.evaluate('document.querySelector("[data-skydeck-rail]") === null'), true);
+	await page.browser.click(`${row} [data-skydeck-computer-fix]`);
+	await stands("ready");
 	await shot("remote-ready");
+	const list = () => as(async (ctx) => until((await ctx.get(Computers, {})).list, () => true, ctx));
+	// Once is enough, however it is written.
+	await as(async (ctx) => (await ctx.get(Computers, {})).add({ host: "box" }, ctx));
+	assert.deepEqual(
+		(await list()).map(({ host: at }) => at),
+		["", "me@box"],
+	);
 	// Any chat may have it by its name, and none that nobody added.
-	const { host } = page.server;
 	const by = { kind: "person", person: page.as.person } as const;
-	const made = (on: string) =>
+	const made = (input: object) =>
 		host.root(async (ctx) => {
 			const things = await ctx.get(Things, {});
 			const pi = await things.pi({}, ctx);
-			const { thing } = await makeThing(
-				things,
-				ComputerKind,
-				{ workspace: pi, name: "Any", input: { on }, by },
-				ctx,
-			);
-			return until((await ctx.get(Work, { computer: thing as never })).host, () => true, ctx);
+			const { thing } = await makeThing(things, ComputerKind, { workspace: pi, name: "Any", input, by }, ctx);
+			return { pi, thing };
 		}, context);
-	assert.equal(await made("Runner"), "me@box");
-	assert.equal(await made("me@box"), "me@box");
-	await assert.rejects(made("studio"), /no computer “studio” was added. There is runner;/);
-	await page.browser.click("[data-skydeck-stop-asking]");
-	await page.browser.wait('document.querySelector("[data-skydeck-stop-asking]") === null');
-	await page.browser.click("[data-skydeck-home-type]");
-	await page.browser.wait('document.querySelector("[data-coding-start]") !== null');
+	const hostOf = async (input: object) => {
+		const { thing } = await made(input);
+		return host.root(
+			async (ctx) => until((await ctx.get(Work, { computer: thing as never })).host, () => true, ctx),
+			context,
+		);
+	};
+	assert.equal(await hostOf({ on: "Runner" }), "me@box");
+	assert.equal(await hostOf({ on: "me@box" }), "me@box");
+	assert.equal(await hostOf({ label: "Runner" }), "me@box", "a name that is one's is no mere label");
+	assert.equal(await hostOf({ label: "Computer", machine: "gone" }), "");
+	await assert.rejects(made({ on: "studio" }), /no computer “studio” is in Skydeck. There is .*runner;/);
+	// What is set for a computer goes in every chat, and not for the others.
+	await page.browser.evaluate(
+		`(() => { const at = document.querySelector('${row} [data-skydeck-computer-ask]'); at.value = "never"; at.dispatchEvent(new Event("change", { bubbles: true })); })()`,
+	);
+	await page.browser.wait(`document.querySelector('${row} [data-skydeck-computer-sure="never"]') !== null`);
+	assert.equal((await list())[1]?.ask, "risky", "not before a yes");
+	await shot("sure");
+	await page.browser.click(`${row} [data-skydeck-computer-yes]`);
+	await page.browser.wait(`document.querySelector('${row} [data-skydeck-computer-sure]') === null`);
+	const [far, here] = [await made({ on: "runner" }), await made({})];
+	const full = ({ pi, thing }: typeof here) =>
+		as(async (ctx) => until((await openThing(pi, thing, ctx)).full!, () => true, ctx));
+	assert.deepEqual([await full(far), await full(here)], [true, false]);
+	// A chat of its own there, whose composer says so; then the chat is moved.
+	await page.browser.click(`${row} [data-skydeck-computer-chat]`);
+	await page.browser.wait('document.querySelector("[data-skydeck-uses]")?.dataset.skydeckUses === "me@box"');
+	await shot("uses");
+	await page.browser.evaluate(
+		'(() => { const at = document.querySelector("[data-skydeck-uses] select"); at.value = ""; at.dispatchEvent(new Event("change", { bubbles: true })); })()',
+	);
+	await page.browser.wait('document.querySelector("[data-skydeck-uses]")?.dataset.skydeckUses === ""');
+	const chat = String(await page.browser.evaluate("location.pathname"))
+		.split("/")
+		.at(-1);
+	const own = await as(async (ctx) => {
+		const at = await ctx.get(ThingsList, { workspace: chat as never, kind: ComputerKind.name, from: "here" });
+		return (await until(at.list, () => true, ctx)).rows.length;
+	});
+	assert.equal(own, 1, "the one it has is moved");
+	// Taken out, no chat has it any more.
+	await as(async (ctx) => (await ctx.get(Computers, {})).remove({ host: "me@box" }, ctx));
+	await assert.rejects(
+		as(async (ctx) => (await ctx.get(Work, { computer: far.thing as never })).see({ app: "Chromium" }, ctx)),
+		/isn't in Skydeck any more/,
+	);
 });

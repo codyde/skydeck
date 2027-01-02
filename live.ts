@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import {
 	arr,
 	bool,
+	type Ctx,
 	type FacetHost,
 	invalid,
 	method,
@@ -15,8 +16,10 @@ import {
 	type Static,
 	str,
 	union,
+	until,
 } from "@earendil-works/pi-roam/v1";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { Computers, changeKnown, fresh, type Known } from "./computers.ts";
 import {
 	Ahead,
 	App,
@@ -47,7 +50,9 @@ const Stored = obj({ paused: bool(), ask: Ask, apps: arr(App) });
 type Stored = Static<typeof Stored>;
 const FIRST: Stored = { paused: false, ask: "risky", apps: [] };
 
-/** What people chose for a computer: kept across restarts. */
+const GONE = "This computer isn't in Skydeck any more. A person adds it again on the Skydeck page.";
+
+/** What people chose for a computer: kept across restarts. Since the list (`computers.ts`) only whether it is stopped goes. */
 export const Settings = skydeckPlugin.thingValue(ComputerKind, "settings", {
 	version: 1,
 	schema: Stored,
@@ -115,7 +120,11 @@ export const Work = skydeckPlugin.local("work", {
 		host: str(),
 		remote: RemoteState,
 		system: RemoteSystem,
-		/** Makes it a computer over SSH: only one just made (`pilot.ts`). */
+		/** What its computer is called. */
+		called: str(),
+		/** What was set here before the computers had a list of their own (`computers.ts`). */
+		before: obj({ host: str(), apps: arr(App), preferences: arr(Preference) }),
+		/** Has it work on another computer, from a clean slate there. */
 		setHost: method(obj({ host: str() })),
 		fixRemote: method(),
 		steer: bool(),
@@ -148,24 +157,36 @@ export function serveWork(
 ): void {
 	host.serve(Work, ({ computer }, self) => {
 		const settings = Settings.at(self, computer);
-		const full = Full.at(self, computer);
-		const steer = Steer.at(self, computer);
 		const host = Host.at(self, computer);
 		const remote = self.writable<RemoteState>("looking");
 		const system = self.writable<RemoteSystem>("");
 		const model = Model.at(self, computer);
 		const recaps = Recaps.at(self, computer);
-		const preferences = Preferences.at(self, computer);
+		const older = Preferences.at(self, computer);
+		const computers = self.get(Computers, {});
+		const find = (list: readonly Known[], at: string) => list.find((each) => each.host === at);
+		const mine = self.derive([host.value, computers.list], ([at, list]) => find(list, at) ?? fresh(at, hostName(at)));
+		const full = { value: self.derive([mine], ([value]) => value.ask === "never") };
+		const steer = { value: self.derive([mine], ([value]) => value.steer) };
+		const preferences = { value: self.derive([mine], ([value]) => value.preferences) };
+		/** Changes what goes for this computer, in every chat. */
+		const change = async (edit: (now: Known) => Partial<Known>, ctx: Ctx<PiRoamPrincipal>) => {
+			await until(computers.ready, (ready) => ready, ctx);
+			return changeKnown(computers, host.value.value, edit, ctx);
+		};
 		const shot = self.writable<Shot | null>(null);
 		const activity = self.writable<readonly Entry[]>([]);
 		/** Made at its first use: where the computer is is known then. */
 		let made: Driver | undefined;
-		const driver = () => {
+		const current = () => {
 			made ??= makeDriver(host.value.value, system.value);
 			return made;
 		};
 		/** A computer over SSH is driven as what it is, so first it must have said. */
 		const known = async () => {
+			for (const most = Date.now() + 10_000; !computers.ready.value && Date.now() < most; )
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			if (find(computers.list.value, host.value.value) === undefined) throw new Refused(GONE);
 			if (host.value.value === "") return;
 			for (const until = Date.now() + KNOWN_MS; system.value === "" && Date.now() < until; ) {
 				if (remote.value === "unreachable") break;
@@ -190,7 +211,7 @@ export function serveWork(
 				const { state: found, system: is } = await lookAt(at).catch(
 					(): There => ({ state: "unreachable", system: "" }),
 				);
-				if (closed) return;
+				if (closed || host.value.value !== at) return;
 				// What it is stays so while it can't be reached.
 				if (is !== "" && system.value !== is) system.set(is);
 				if (!installing() && remote.value !== found) {
@@ -214,28 +235,44 @@ export function serveWork(
 				made?.close();
 			},
 		);
-		const desk = new Desk({
-			driver: {
-				call: (tool, args) => driver().call(tool, args),
-				open: (bundle, how) => driver().open(bundle, how),
-				running: (bundle) => driver().running(bundle),
-				front: () => driver().front(),
-				get screens() {
-					return driver().screens;
+		/** Rises as the computer is another one: work begun on the one before never goes on there. */
+		let moves = 0;
+		const makeDesk = () => {
+			const own = moves;
+			const driver = () => {
+				if (own !== moves) throw new Refused("This chat works on another computer now. Look again.");
+				return current();
+			};
+			return new Desk({
+				driver: {
+					call: (tool, args) => driver().call(tool, args),
+					open: (bundle, how) => driver().open(bundle, how),
+					running: (bundle) => driver().running(bundle),
+					front: () => driver().front(),
+					get screens() {
+						return driver().screens;
+					},
+					get windows() {
+						return driver().windows;
+					},
+					close: () => undefined,
 				},
-				get windows() {
-					return driver().windows;
-				},
-				close: () => undefined,
-			},
-			elsewhere: () => host.value.value !== "",
-			session: `skydeck-${computer}`,
-			settings: () => ({ ...settings.value.value, full: full.value.value, steer: steer.value.value }),
-			show: (next) => shot.set(next),
-			trace: (kind, ms, failed) =>
-				log(`step: ${kind} ${seconds(ms)}${failed === undefined ? "" : `, failed: ${failed}`}`),
-			log: (entry) => activity.set([entry, ...activity.value].slice(0, ACTIVITY_MAX)),
-		});
+				elsewhere: () => host.value.value !== "",
+				session: `skydeck-${computer}`,
+				settings: () => ({
+					paused: settings.value.value.paused,
+					ask: mine.value.ask,
+					apps: mine.value.apps,
+					full: full.value.value,
+					steer: steer.value.value,
+				}),
+				show: (next) => shot.set(next),
+				trace: (kind, ms, failed) =>
+					log(`step: ${kind} ${seconds(ms)}${failed === undefined ? "" : `, failed: ${failed}`}`),
+				log: (entry) => activity.set([entry, ...activity.value].slice(0, ACTIVITY_MAX)),
+			});
+		};
+		let desk = makeDesk();
 		/** When the agent's last call here ended: what comes before the next is its own thinking, or its waiting. */
 		let ended = 0;
 		/** One call of the agent's, in the events: its kind and its times. */
@@ -259,21 +296,36 @@ export function serveWork(
 				await known();
 				return work();
 			});
-		const allow = (app: App) => (now: Stored) =>
-			now.apps.some(({ bundle }) => bundle === app.bundle) ? now : { ...now, apps: [...now.apps, app] };
+		const allow = (app: App) => (now: Known) =>
+			now.apps.some(({ bundle }) => bundle === app.bundle) ? {} : { apps: [...now.apps, app] };
 		return {
 			paused: self.derive([settings.value], ([value]) => value.paused),
-			ask: self.derive([settings.value], ([value]) => value.ask),
-			apps: self.derive([settings.value], ([value]) => value.apps),
+			ask: self.derive([mine], ([value]) => value.ask),
+			apps: self.derive([mine], ([value]) => value.apps),
 			full: self.derive([full.value], ([value]) => value),
 			host: self.derive([host.value], ([value]) => value),
 			remote: self.derive([host.value, remote], ([at, state]) => (at === "" ? "none" : state)),
 			system: self.derive([system], ([value]) => value),
+			called: self.derive([mine], ([value]) => value.name),
+			before: self.derive([host.value, settings.value, older.value], ([at, { apps }, preferences]) => ({
+				host: at,
+				apps,
+				preferences,
+			})),
 			setHost: async ({ host: at }, ctx) => {
-				if (!isHost(at))
+				if (at !== "" && !isHost(at))
 					throw invalid("args", "skydeck: no SSH host", { message: messages.message("remoteNoHost") });
-				if (host.value.value !== "") throw invalid("args", "skydeck: it has its place already");
+				if (host.value.value === at) return null;
+				// Nothing seen or approved on the one before goes for the next.
+				desk.stop();
+				moves += 1;
+				made?.close();
+				made = undefined;
 				await host.update(() => at, ctx);
+				system.set("");
+				remote.set("looking");
+				shot.set(null);
+				desk = makeDesk();
 				void look();
 				return null;
 			},
@@ -309,18 +361,18 @@ export function serveWork(
 					});
 				if (preferences.value.value.length >= PREFERENCES_MAX)
 					throw invalid("args", "skydeck: too many preferences", { message: messages.message("preferencesFull") });
-				await preferences.update(
+				await change(
 					(now) =>
-						now.some((each) => each.text.toLowerCase() === text.toLowerCase())
-							? now
-							: [...now, { id: randomUUID(), text, at: Date.now(), how }],
+						now.preferences.some((each) => each.text.toLowerCase() === text.toLowerCase())
+							? {}
+							: { preferences: [...now.preferences, { id: randomUUID(), text, at: Date.now(), how }] },
 					ctx,
 				);
 				log("preference added");
 				return null;
 			},
 			dropPreferences: async ({ ids }, ctx) => {
-				await preferences.update((now) => now.filter(({ id }) => !ids.includes(id)), ctx);
+				await change((now) => ({ preferences: now.preferences.filter(({ id }) => !ids.includes(id)) }), ctx);
 				log(`${ids.length} preferences removed`);
 				return null;
 			},
@@ -359,7 +411,7 @@ export function serveWork(
 					const allowed =
 						(steer.value.value && isPi(app.bundle)) ||
 						full.value.value ||
-						settings.value.value.apps.some(({ bundle }) => bundle === app.bundle);
+						mine.value.apps.some(({ bundle }) => bundle === app.bundle);
 					return { app, allowed, key: `app:${app.bundle}` };
 				}),
 			approve: async ({ key }) => {
@@ -370,9 +422,9 @@ export function serveWork(
 				there(async () => {
 					const app = await desk.find(name);
 					if (full.value.value || isPi(app.bundle)) return app;
-					if (settings.value.value.apps.some(({ bundle }) => bundle === app.bundle)) return app;
+					if (mine.value.apps.some(({ bundle }) => bundle === app.bundle)) return app;
 					if (!desk.take(`app:${app.bundle}`)) throw new Refused(`A person must allow ${app.name} first.`);
-					await settings.update(allow(app), ctx);
+					await change(allow(app), ctx);
 					return app;
 				}),
 			setPaused: async ({ paused }, ctx) => {
@@ -387,24 +439,28 @@ export function serveWork(
 			setFull: async ({ full: on }, ctx) => {
 				// Taken back: a view of an app nobody allowed by itself is void at once.
 				if (!on) desk.forget();
-				return full.update(() => on, ctx);
+				return change(() => ({ ask: on ? "never" : "risky" }), ctx);
 			},
 			setSteer: async ({ steer: on }, ctx) => {
 				if (!on) desk.forget();
 				log(`steering Pi ${on ? "on" : "off"}`);
-				return steer.update(() => on, ctx);
+				return change(() => ({ steer: on }), ctx);
 			},
 			setModel: ({ model: choice }, ctx) => model.update(() => ({ choice }), ctx),
-			setAsk: ({ ask }, ctx) => settings.update((now) => ({ ...now, ask }), ctx),
+			setAsk: ({ ask }, ctx) => {
+				// What was seen or chosen while nothing was asked is void when it is again.
+				desk.forget();
+				return change(() => ({ ask }), ctx);
+			},
 			addApp: ({ app: name }, ctx) =>
 				there(async () => {
 					const app = await desk.find(name);
 					// Steering is its own switch: taken back, nothing of it stays.
-					return isPi(app.bundle) ? null : settings.update(allow(app), ctx);
+					return isPi(app.bundle) ? null : change(allow(app), ctx);
 				}),
 			removeApp: ({ bundle }, ctx) => {
 				desk.forget();
-				return settings.update((now) => ({ ...now, apps: now.apps.filter((app) => app.bundle !== bundle) }), ctx);
+				return change((now) => ({ apps: now.apps.filter((app) => app.bundle !== bundle) }), ctx);
 			},
 		};
 	});

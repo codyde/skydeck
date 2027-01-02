@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.35.0]
+
+Skydeck is simpler: **add a computer once, then ask from any chat.**
+
+- **One list of computers**, on the Skydeck page and in its settings: how each stands, when it asks you, and **New chat** to work there. Another computer no longer gets a space of its own. Spaces made before stay as they are, and you can archive them.
+- **Every chat says which computer it uses**, below where you type. Change it there. Questions, and what the agent reads, name the computer too.
+- **A chat uses the computer its project works on**, when that one is in the list, and this Mac otherwise. Say "on the studio" for another.
+- **What you allow goes for the computer, in every chat.** Before, each chat and space had a list of its own.
+- **One choice for when it asks**, in place of Allowed apps, Ask me before and Full control: ask for new apps and risky steps, ask before every step, or don't ask.
+- **Your allowed apps and preferences from your Skydeck spaces come along. Full control and Steer Pi don't:** they would now go for every chat, so Skydeck asks again until you choose that.
+- Adding a computer offers those in your SSH config, and never adds one twice. Removing one takes it from every chat at once.
+- Setting up shows one thing at a time and nothing else. Steer Pi and the model for voice are under **Advanced**.
+- "Go live" is now **Start talking**, and "Session logs" **Sessions**.
+
 ## [0.34.0]
 
 - **"On the studio" works in any chat.** Once you added a computer, an agent in any chat that may use this Mac can work on it by its name. It asks before each app there, as in the computer's own space. Before, a chat always worked on the Mac Pi runs on, even when it had named its Computer after the other one.

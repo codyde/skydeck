@@ -17,6 +17,7 @@ import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/w
 import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
 import { composerPart, entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { COMPUTER_READ, ComputerScreen, SpokenBody } from "./computer-view.tsx";
+import { UsesComputer } from "./computers-view.tsx";
 import {
 	AllowApp,
 	AllowSteps,
@@ -77,6 +78,7 @@ export default defineFacet((_host, self) => {
 	for (const each of [OpenSettings, GoLiveNow]) command(self, each);
 	pageHold(self, CommandsHold);
 	// What was said on the Mac, as the person's message.
+	composerPart(self, { slot: "footer", part: skydeckPlugin.id("uses"), component: UsesComputer });
 	composerPart(self, { slot: "controls", part: skydeckPlugin.id("go-live"), component: GoLive });
 	entryRenderer(self, Spoken, SpokenBody);
 	entryRenderer(self, LiveSummary, LiveSummaryCard);

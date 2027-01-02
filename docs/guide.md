@@ -43,43 +43,44 @@ Each live session gets its own thread, named after what you did. Start another w
 
 The Skydeck space opens on its own page: how to start talking, what each session got done, and the last window the agent saw. To type instead, click **Type instead**.
 
-A Computer that belongs to one chat keeps its live sessions in that chat. **Set up the Skydeck space** in the Computer gives them threads of their own, and moves the voice, the allowed apps and full control there.
+A Computer that belongs to one chat keeps its live sessions in that chat. **Set up the Skydeck space** in the Computer gives them threads of their own, and moves the voice there.
 
 ### In the sidebar
 
-**Skydeck** has its own group in Pi's sidebar. **Go live** starts a live session. Open the group for **Session logs**: the newest sessions, and the Skydeck page when you click its name. The **⋯** beside it renames the folder; the new name shows here.
+**Skydeck** has its own group in Pi's sidebar. **Start talking** starts a live session. Open the group for **Sessions**: the newest sessions, and the Skydeck page when you click its name. The **⋯** beside it renames the folder; the new name shows here.
 
 ### With a chat
 
 - **Go live here**, beside Send, starts a live session that knows what the chat is about. The recap comes back to that chat.
 - Say "send this to the … chat" during a live session to pass something to another chat by its name.
 
-## Which chats can use your Mac
+## Computers
 
-Chats inside your **Skydeck** space can. They share its allowed apps. Other chats can't, unless you give them a Computer of their own.
+The Skydeck page lists the computers it may use. This Mac is the first. Each says how it stands, and has:
 
-- **For one chat:** open it, click the **+** beside its **Chat** tab, then **New…** and **Computer**. You can also ask the chat's agent to make one.
-- **For every chat:** click the **⋯** beside **+ New**, then **New thing…** and **Computer**.
+- **When it asks you.** What you choose goes for that computer in every chat:
+  - **Ask for new apps and risky steps**: the way it starts. An app you allow stays allowed there, for every chat.
+  - **Ask before every step.**
+  - **Don't ask**: any app except the ones always off limits, and it may send, buy or delete without asking. Any chat that can use Skydeck may then do so.
+- **New chat**: a chat that works there.
 
-## What it may do
+Skydeck settings also shows the apps you allowed, and **Remove** for another computer. Open them with the gear beside **Skydeck** in the sidebar, from ⌘K, or under **Your preferences** in your own settings.
 
-These are in **Skydeck settings**. Open them any of these ways:
+### Use one from any chat
 
-- the gear beside **Skydeck** in the sidebar
-- **⌘K**, then type "Skydeck settings"
-- your own settings, under **Your preferences**
-- **Settings** on the Skydeck page
+Ask in any chat: "on the studio, open Calculator". The agent takes the computer you name. Name none, and it takes the one the chat's project works on, when that is in the list, and this Mac otherwise.
 
-What you can set:
+Below where you type, **Using** says which computer the chat uses. Choose another there at any time.
 
-- **Allowed apps**: the apps it may see and use. The agent can ask you to add one.
-- **Ask me before**: risky steps (the default), every step, or nothing.
-- **Full control**: any app except the ones always off limits, without asking.
-- **Steer Pi**: Pi's own window too, so you can say "open the release notes chat and ask it to add the fix". What it writes there goes out in your name. It still can't approve requests or change these settings.
+A chat gets its computer when its agent first needs one. Chats in your Skydeck space have this Mac from the start.
+
+### Steer Pi
+
+Under **Advanced** in Skydeck settings, for this Mac: Pi's own window too, so you can say "open the release notes chat and ask it to add the fix". What it writes there goes out in your name. It still can't approve requests or change these settings.
 
 ## Choose the model
 
-**Model for live sessions**, in **Skydeck settings**, sets the model that does the work. **Default model**, first in the list, is the fastest one it was tested with that you have connected.
+**Model for voice**, under **Advanced** in **Skydeck settings**, sets the model that does the work. **Default model**, first in the list, is the fastest one it was tested with that you have connected.
 
 - Pick one that can see pictures. One that can't works from the names of the controls alone, and misses more.
 - **A model on your own computer** works too. Skydeck times how fast it reads, once, and keeps screens light for a slow one: it sees the picture only when it asks. The first words of a live session may wait a few seconds while it gets ready.
@@ -92,21 +93,20 @@ What you can set:
 
 Skydeck can work on another computer you reach over SSH, while you type in Pi on your Mac: another Mac, or a Linux desktop with Hyprland, such as Omarchy.
 
-1. In **Skydeck settings**, under **Another computer**, type what you type after `ssh`, such as `me@my-box`, and click **Add computer**. It gets a space of its own in the sidebar.
-2. Do what its page asks for:
+1. On the Skydeck page, click **Add a computer**. Choose one from your SSH config, or type what you type after `ssh`, such as `me@my-box`.
+2. Do what its row asks for:
    - **Another Mac:** unlock its screen, there or with Screen Sharing. **Install** puts Cua Driver in its Applications folder. Then turn on Cua Driver under Accessibility and Screen Recording on that Mac: **Open settings there** brings up the page on its screen. Click it once more when both are on, and click **Allow** when macOS asks whether Cua Driver may record the screen.
    - **Omarchy:** **Install** puts Cua Driver in your home folder there. The box also needs `wtype` and `wl-clipboard`, which Omarchy has.
-3. Click **Type a request**: "open the browser and find the latest Omarchy release". Or say where in any chat: "on the studio, open Calculator". A chat starts with no apps allowed there, whatever you allowed on the computer's own page.
+3. Click **New chat** on its row, or say where in any chat: "on my-box, open the browser".
 
 Good to know:
 
-- **It asks like your Mac does at first:** before it uses a new app, and before risky steps. **Stop asking on this computer** on its page turns on full control there.
 - **It connects as your own `ssh` does**, and can't answer questions. `ssh` to it has to work in a terminal without a password.
 - **You have to be signed in there, and the screen unlocked.** Skydeck wakes the display and keeps it on while it works, but never unlocks it. A computer that locks when idle needs unlocking before the next request.
 - **On another Mac** you sign in over SSH as the person at its desktop. It works as on this Mac, without the Deck.
 - **On Omarchy it uses the real mouse and keyboard focus.** Someone sitting at it will notice. Long text goes in as a paste, and your clipboard there is put back.
 - Voice, the Deck and early starts are for your Mac only.
-- To stop using it, archive its space. To remove Cua Driver there, delete `~/.local/share/skydeck`, or `/Applications/CuaDriver.app` on a Mac.
+- To stop using it, click **Remove** in Skydeck settings: no chat can use it from then on. To remove Cua Driver there, delete `~/.local/share/skydeck`, or `/Applications/CuaDriver.app` on a Mac.
 
 ## Preferences
 

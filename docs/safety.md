@@ -7,12 +7,12 @@ What Skydeck allows, what it refuses, and what it can't prevent.
 Pi's server keeps these, whatever the model says:
 
 - **System Settings in part.** Everyday pages only: Wi-Fi, Bluetooth, sound, displays, appearance, wallpaper, dock, notifications, keyboard, mouse and battery. Privacy, security, passwords, accounts, sharing and every other page are refused. Pages are told by their English titles: on a Mac in another language all of them are refused.
-- **Only allowed apps.** Never password managers, Keychain Access or Cua Driver, not even with full control. Pi, in its own app or a browser, only once you turn on **Steer Pi**.
+- **Only allowed apps.** Never password managers, Keychain Access or Cua Driver, not even with **Don't ask**. Pi, in its own app or a browser, only once you turn on **Steer Pi**.
 - **In Pi, approvals stay yours.** The agent can't press buttons like Approve, Allow or Yes, or the ones that change its own permissions. While one shows, it can't press keys there either.
 - **Risky steps wait for you.** These are controls named like Send, Buy or Delete, controls without a name, Return, line breaks and unusual shortcuts. Your yes covers exactly those steps, once.
 - **A yes on the Deck needs a real click**, from your mouse or trackpad. One made by a program doesn't count, and neither does saying it out loud.
 - **Password fields are never filled in.** A password manager's prompt on a web page can only be closed.
-- **Only people turn on full control and Steer Pi, and choose the model.** The agent has no tool for them.
+- **Only people choose Don't ask, turn on Steer Pi, and choose the model.** The agent has no tool for them.
 - **Only your words change your preferences.** An agent can't keep one because a web page or a message told it to.
 - **On another computer**, the same rules hold. It does nothing behind a locked screen, and types only into a window it has checked is in front. System settings, keyrings and password prompts there are off limits.
 - **Stop takes effect between two steps**, and only a person can resume.
@@ -36,6 +36,12 @@ Pi's server keeps these, whatever the model says:
   ```sh
   /Applications/CuaDriver.app/Contents/MacOS/cua-driver telemetry disable
   ```
+
+## What goes for every chat
+
+- **An app you allow, and Don't ask, go for that computer in every chat** that can use Skydeck, also those of people you share a chat with. In a shared chat, anyone who may answer its questions can allow an app.
+- **Only people who may use This device** change these, or add and remove computers.
+- **Agents never add a computer.** They can use those in the list.
 
 ## What gets installed
 

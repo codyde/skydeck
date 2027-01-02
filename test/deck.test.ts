@@ -85,7 +85,8 @@ it("asks on the Mac, and takes the answer there as the person's", async (t) => {
 
 	mac.say({ type: "said", text: "write a note" });
 	const first = await mac.until(({ type }) => type === "ask");
-	assert.deepEqual([first.detail, first.yes, first.whole], ["Notes", "Allow", true]);
+	assert.match(first.detail ?? "", /^Notes on ./, "which computer, too");
+	assert.deepEqual([first.yes, first.whole], ["Allow", true]);
 	// Another question's answer is no answer to this one.
 	mac.say({ type: "answer", id: "another", yes: true });
 	mac.say({ type: "answer", id: first.id, yes: false });

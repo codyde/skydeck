@@ -1,8 +1,6 @@
-// A computer over SSH on its pages: what it still needs, one thing with the button that gets it, and the form that adds
-// one.
-import { Input, Stack, Text } from "@earendil-works/elanor-react";
-import { ErrorLine, navigate, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+// A computer over SSH on its pages: what it still needs, one thing with the button that gets it.
+import { Stack, Text } from "@earendil-works/elanor-react";
+import { ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { RemoteState, RemoteSystem } from "./contract.ts";
 import { Button } from "./frost-button.tsx";
 import { messages } from "./messages.ts";
@@ -56,44 +54,5 @@ export function RemoteNeeds({
 				<ErrorLine text={action.error} />
 			</Stack>
 		</div>
-	);
-}
-
-export function RemoteAdd({ add }: { readonly add: (args: { readonly host: string }, ctx: Ctx) => Promise<string> }) {
-	const { t } = useMessages(messages);
-	const action = useAction();
-	const [host, setHost] = useState("");
-	const send = async () => {
-		if (host.trim() === "") return;
-		const result = await action.run((ctx) => add({ host: host.trim() }, ctx));
-		if (result?.kind === "done") navigate(`/at/w/${result.value}`);
-	};
-	return (
-		<Stack gap="xSmall">
-			<strong>{t("remote")}</strong>
-			<Text>{t("remoteOffer")}</Text>
-			<form
-				data-skydeck-remote-add
-				onSubmit={(event) => {
-					event.preventDefault();
-					void send();
-				}}
-				style={ROW}
-			>
-				<Input
-					aria-label={t("remoteHost")}
-					autoCapitalize="off"
-					autoComplete="off"
-					onChange={(event) => setHost(event.currentTarget.value)}
-					placeholder={t("remoteHost")}
-					spellCheck={false}
-					value={host}
-				/>
-				<Button pending={action.pending} type="submit">
-					{t("remoteAdd")}
-				</Button>
-			</form>
-			<ErrorLine text={action.error} />
-		</Stack>
 	);
 }

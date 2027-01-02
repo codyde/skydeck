@@ -140,7 +140,7 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	if ((await page.browser.evaluate(`document.querySelector("[data-skydeck-rail]").dataset.skydeckRail`)) === "folded")
 		await page.browser.click("[data-skydeck-rail-fold]");
 	await page.browser.wait(`document.querySelectorAll("[data-skydeck-rail-session]").length === 3`);
-	await page.browser.wait(`document.querySelector("[data-skydeck-rail-logs]").textContent.includes("Session logs")`);
+	await page.browser.wait(`document.querySelector("[data-skydeck-rail-logs]").textContent.includes("Sessions")`);
 	await new Promise((resolve) => setTimeout(resolve, 600));
 	await shot("home");
 	await page.browser.wait('document.querySelector("[data-skydeck-home-live]") !== null');
@@ -188,14 +188,12 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	// The settings: from the sidebar over whatever page shows, as a section of the person's own, and from the command menu.
 	const settings = (shown: boolean) =>
 		page.browser.wait(
-			`(document.querySelector("[data-skydeck-settings] [data-skydeck-full]") !== null) === ${shown}`,
+			`(document.querySelector("[data-skydeck-settings] [data-skydeck-computer-ask]") !== null) === ${shown}`,
 		);
 	await page.browser.click("[data-skydeck-rail-settings]");
 	await settings(true);
 	await new Promise((resolve) => setTimeout(resolve, 600));
 	await shot("settings");
-	await page.browser.click("[data-skydeck-settings] [data-skydeck-full]");
-	await page.browser.wait(`document.querySelector('[data-skydeck-settings] [data-skydeck-full="on"]') !== null`);
 	await page.open(`/w/${pi}/${other}`);
 	await page.browser.wait('document.querySelector("[data-skydeck-rail-home]") !== null');
 	await settings(false);
@@ -206,7 +204,7 @@ it("is what the space opens with: what to do, and what the sessions got done", a
 	const search = '[role="dialog"] input';
 	await page.browser.type(search, "skydeck");
 	await page.browser.wait(
-		`["Skydeck settings", "Go live with Skydeck"].every((each) => document.querySelector('[role="dialog"]')?.textContent.includes(each))`,
+		`["Skydeck settings", "Start talking to Skydeck"].every((each) => document.querySelector('[role="dialog"]')?.textContent.includes(each))`,
 	);
 	await shot("menu");
 	await page.browser.escape();

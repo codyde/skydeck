@@ -15,14 +15,16 @@ It is in the **⋯** menu beside **+ New**, not under **+ New** itself. If it is
 ## The agent doesn't use my apps
 
 - Check that the Computer doesn't say **Stopped**. If it does, click **Resume**.
-- Check that the app is under **Allowed apps**, or tell the agent to ask for it.
+- Ask for the app by name: the agent asks you to allow it.
 - Password managers, Keychain Access and Pi can't be allowed, nor the privacy, security and account pages of System Settings.
 - If it often clicks the wrong thing, try a model that can see pictures.
 - If a model on your own computer is slow to begin each request, see whether its server keeps earlier prompts in memory (a "prompt cache" or "prefix cache"), and let it keep more of them. An agent sends many short requests, and with few kept it reads its instructions anew each time.
 
 **It says an app has no window, or didn't do something.** The Deck says what was missed. For more, read the end of `~/Library/Application Support/Skydeck/events.log`: it has each step's kind, time and error, never what was on screen.
 
-**A chat says it can't use apps.** Only chats inside the Skydeck space can, unless you gave that chat its own Computer. See [which chats can use your Mac](guide.md#which-chats-can-use-your-mac).
+**It worked on the wrong computer.** Look at **Using**, below where you type, and choose the right one.
+
+**A chat says it can't use apps.** Ask it to "use Skydeck". It may only where it may use This device.
 
 ## Voice
 

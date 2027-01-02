@@ -1,0 +1,114 @@
+/* The computers: a row each, and the small menu in a chat that says which one it uses. */
+.list,
+.apps {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.computer {
+	display: grid;
+	gap: 8px;
+	padding: 14px 16px;
+}
+
+.computer + .computer {
+	border-block-start: 1px solid var(--sd-line);
+}
+
+.line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.dot {
+	inline-size: 8px;
+	block-size: 8px;
+	border-radius: 50%;
+	background: var(--sd-dim);
+}
+
+.on {
+	background: var(--sd-accent);
+}
+
+.name {
+	font-size: 15px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.state {
+	flex: 1 1 auto;
+	color: var(--sd-dim);
+}
+
+.note,
+.sure p {
+	margin: 0;
+	max-inline-size: 68ch;
+	color: var(--sd-dim);
+}
+
+.sure {
+	display: grid;
+	gap: 8px;
+	padding: 12px;
+	border: 1px solid var(--sd-edge);
+	border-radius: 7px;
+}
+
+.menu,
+.uses select {
+	box-sizing: border-box;
+	max-inline-size: 100%;
+	block-size: 32px;
+	padding-inline: 8px;
+	border: 1px solid var(--sd-edge);
+	border-radius: 7px;
+	background: var(--sd-face);
+	color: inherit;
+	font: inherit;
+}
+
+.apps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.apps li {
+	padding: 2px 4px 2px 8px;
+	border: 1px solid var(--sd-edge);
+	border-radius: 7px;
+}
+
+.apps button {
+	border: 0;
+	background: none;
+	color: var(--sd-dim);
+	font: inherit;
+	cursor: pointer;
+}
+
+.add {
+	display: grid;
+	gap: 8px;
+	justify-items: start;
+	padding: 10px 16px 14px;
+	border-block-start: 1px solid var(--sd-line);
+}
+
+.uses {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 13px;
+}
+
+.uses select {
+	block-size: 26px;
+	max-inline-size: 16rem;
+}
