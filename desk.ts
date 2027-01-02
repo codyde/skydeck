@@ -698,7 +698,7 @@ export class Desk {
 		const back = last !== undefined && (await this.#parts.driver.front().catch(() => "")) !== app.bundle;
 		const first = (each: object) => Number(back && each === last);
 		return all
-			.filter((each) => !isStrip(each, all))
+			.filter((each) => !isStrip(each, all) && !isBubble(each, all))
 			.filter((each) => each.kind === undefined && (each.layer === 0 || each.layer === 8))
 			.filter((each) => each.is_on_screen === true || text(each.title) !== "")
 			.sort(
@@ -1159,27 +1159,42 @@ export class Desk {
 
 	/** Has the window in front, and leaves it there. */
 	async #stay(window: Window, app: App): Promise<void> {
+		const { driver } = this.#parts;
 		const bring = () => this.#call("bring_to_front", { pid: window.pid, window_id: window.id });
+		if (driver.windows !== undefined) return void (await bring().catch(() => undefined));
+		// The driver takes a second to say so of one that is in front already, or has something small of its own over it.
+		const there = async () => {
+			const [front, [first]] = await Promise.all([
+				driver.front().catch(() => ""),
+				this.#fronts(app).catch((): readonly Window[] => []),
+			]);
+			return front === app.bundle && first?.id === window.id;
+		};
+		if (await there()) return;
+		const comes = async (most: number) => {
+			for (const until = Date.now() + most; Date.now() < until; await pause(60)) if (await there()) return true;
+			return false;
+		};
+		// The app's own first window comes with the app.
+		if ((await this.#fronts(app).catch((): readonly Window[] => []))[0]?.id === window.id) {
+			await driver.open(app.bundle).catch(() => undefined);
+			if (await comes(500)) return;
+		}
 		try {
 			await bring();
+			return;
 		} catch {
-			if (this.#parts.driver.windows !== undefined) return;
-			// On a desktop of its own, as in full screen, the driver can't reach it: macOS itself goes there with the app.
-			await this.#parts.driver.open(app.bundle).catch(() => undefined);
-			const there = async (most: number) => {
-				for (const until = Date.now() + most; Date.now() < until; await pause(120))
-					if ((await this.#fronts(app).catch(() => []))[0]?.id === window.id) return true;
-				return false;
-			};
-			if (await there(700)) return;
-			// It went to another of its windows: every app lists them all in its Window menu.
-			const from = (await this.#fronts(app).catch(() => [])).find(({ id }) => id !== window.id);
-			if (from !== undefined && window.title !== "") {
-				const path = ["Window", window.title];
-				await this.#call("invoke_menu", { pid: from.pid, window_id: from.id, path }).catch(() => undefined);
-			}
-			if (!(await there(1_500))) await bring().catch(() => undefined);
+			if (await there()) return;
 		}
+		// On a desktop of its own, as in full screen, the driver can't reach it: macOS itself goes there with the app.
+		await driver.open(app.bundle).catch(() => undefined);
+		if (await comes(700)) return;
+		// It went to another of its windows: every app lists them all in its Window menu.
+		const from = (await this.#fronts(app).catch(() => [])).find(({ id }) => id !== window.id);
+		if (from === undefined || window.title === "") return;
+		const path = ["Window", window.title];
+		await this.#call("invoke_menu", { pid: from.pid, window_id: from.id, path }).catch(() => undefined);
+		await comes(1_200);
 	}
 
 	/** Takes a step, once more in front where the app takes nothing behind the others: nothing was done before that. */
@@ -1262,6 +1277,17 @@ export function isStrip(window: Record<string, unknown>, all: readonly Record<st
 			number(under.height) > number(own.height) * 3
 		);
 	});
+}
+
+/** Whether a window is a small thing an app lays over its own, as a browser says where a link goes: untitled and low. */
+export function isBubble(window: Record<string, unknown>, all: readonly Record<string, unknown>[]): boolean {
+	const own = window.bounds as Record<string, unknown> | undefined;
+	return (
+		text(window.title) === "" &&
+		own !== undefined &&
+		number(own.height) <= 48 &&
+		all.some((each) => each !== window && each.pid === window.pid && text(each.title) !== "")
+	);
 }
 
 /** A person's Stop, between or inside steps. */
