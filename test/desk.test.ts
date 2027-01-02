@@ -116,7 +116,9 @@ it("looks past a tip in front to its window, never at an empty view", async () =
 	driver.title = "Pi Roam";
 	await assert.rejects(desk.see({ app: "Notes" }), /shows Pi/);
 	driver.tip = "unreadable";
-	await assert.rejects(desk.see({ app: "Notes" }), /can't be read now/);
+	await assert.rejects(desk.see({ app: "Notes" }), /shows Pi/);
+	driver.title = "My note";
+	assert.equal((await desk.see({ app: "Notes" })).title, "My note", "the one under a cover nobody can read");
 	await assert.rejects(desk.run({ view: "", steps: [SAVE] }), /no longer the current/);
 });
 
@@ -345,6 +347,9 @@ it("looks past the empty strip macOS lays over a window in full screen", () => {
 	const [above, phone] = [at("", 1105, 33, 678, 52), at("Real Pi", 1105, 85, 678, 1032)];
 	assert.ok(isStrip(above, [above, phone]) && !isStrip(phone, [above, phone]));
 	assert.ok(!isStrip(strip, [strip]), "alone, it is all there is");
+	// A browser in full screen with its bookmarks bar: a taller one.
+	const [cover, page] = [at("", 0, 33, 1728, 124), at("Dashboard", 0, 33, 1728, 1084)];
+	assert.ok(isStrip(cover, [cover, page]) && !isStrip(page, [cover, page]));
 });
 
 it("takes a new picture before a point, when the last read had none", async () => {

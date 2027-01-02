@@ -21,9 +21,9 @@ it("names the windows in sight and where they are, never a covered one", () => {
 	];
 	assert.equal(
 		inSight(all, 1),
-		"Also in sight, other windows on their screen: Device Hub “iPhone Duo” (on the right)",
+		"Also in sight, other windows on their screen: Device Hub “iPhone Duo” (on the right)\nOpen too, but covered or on another desktop: Editor; Slack",
 	);
-	assert.match(inSight(all, 2), /Pi Roam “MacBook” \(on the left\)$/);
+	assert.match(inSight(all, 2), /Pi Roam “MacBook” \(on the left\)$/m);
 });
 
 it("says what peeks out from behind, and nothing where there is nothing", () => {
@@ -31,4 +31,19 @@ it("says what peeks out from behind, and nothing where there is nothing", () => 
 	assert.match(inSight(all, 1), /Chrome \(behind it\)/);
 	assert.equal(inSight([all[0]!], 1), "");
 	assert.equal(inSight(all, 9), "");
+});
+
+it("still knows the others once one is in full screen, on a desktop of its own", () => {
+	const met = new Set<number>();
+	const [pi, hub, browser] = [
+		at(1, "Pi Roam", "MacBook", 13, 0, 34, 1004, 1083),
+		at(2, "Device Hub", "iPhone Duo", 12, 1005, 34, 723, 1083),
+		at(3, "Browser", "Dashboard", 11, 0, 33, 1728, 1084),
+	];
+	inSight([pi, hub, browser], 1, met);
+	const away = [{ ...pi, z: -1 }, { ...hub, z: -1 }, browser];
+	assert.equal(
+		inSight(away, 3, met),
+		"Open too, but covered or on another desktop: Pi Roam “MacBook”; Device Hub “iPhone Duo”",
+	);
 });
