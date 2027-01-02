@@ -61,6 +61,11 @@ it("knows a browser run by tests from a person's", () => {
 	assert.deepEqual(runningOf('"pid"=1451\n"ApplicationType"="BackgroundOnly"\n'), [{ pid: 1451, seen: false }]);
 	// One in the menu bar has windows too.
 	assert.deepEqual(runningOf('"pid"=8 "ApplicationType"="UIElement"'), [{ pid: 8, seen: true }]);
+	// Over SSH, in macOS's other words.
+	assert.deepEqual(runningOf('    pid = 512 !cgsConnection !signalled type="Foreground" flavor=[ NULL ]'), [
+		{ pid: 512, seen: true },
+	]);
+	assert.deepEqual(runningOf('pid = 9 !signalled type="BackgroundOnly"'), [{ pid: 9, seen: false }]);
 	assert.deepEqual(runningOf(""), []);
 });
 

@@ -7,13 +7,13 @@ import { runOn } from "../ssh.ts";
 
 const host = process.argv[2] ?? "";
 const since = (began: number) => `${((Date.now() - began) / 1000).toFixed(2)} s`;
-let state = await lookAt(host);
+let { state, system } = await lookAt(host);
 console.log(`${host}: ${state}`);
 for (let tries = 0; tries < 2 && (state === "missing" || state === "unreadable"); tries += 1) {
 	const began = Date.now();
-	await fix(host, state);
+	await fix(host, { state, system });
 	console.log(`did what was missing in ${since(began)}`);
-	state = await lookAt(host);
+	({ state, system } = await lookAt(host));
 	console.log(`now: ${state}`);
 }
 if (state !== "ready") process.exit(1);

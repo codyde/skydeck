@@ -405,7 +405,7 @@ export const RemoteState = oneOf(
 export type RemoteState = Static<typeof RemoteState>;
 
 /** Version 9: a computer over SSH. `host` is where it is (`""`: this Mac), for as long as it lives. */
-export const ComputerKind = ComputerKindV8.evolve((e) =>
+const ComputerKindV9 = ComputerKindV8.evolve((e) =>
 	e
 		.addState("host", str())
 		.addState("remote", RemoteState)
@@ -450,6 +450,35 @@ export const ComputerKind = ComputerKindV8.evolve((e) =>
 				"fixRemote",
 			],
 		}),
+);
+
+/** What a computer over SSH is; `""`: this Mac, or it hasn't said yet. */
+export const RemoteSystem = oneOf("", "linux", "mac");
+export type RemoteSystem = Static<typeof RemoteSystem>;
+
+/** Version 10: that computer may be another Mac. */
+export const ComputerKind = ComputerKindV9.evolve((e) =>
+	e.addState("system", RemoteSystem).changeTick("read", {
+		gives: [
+			"paused",
+			"ask",
+			"apps",
+			"shot",
+			"activity",
+			"full",
+			"voice",
+			"voiceNote",
+			"place",
+			"setup",
+			"recaps",
+			"preferences",
+			"steer",
+			"model",
+			"host",
+			"remote",
+			"system",
+		],
+	}),
 );
 
 /**

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.33.0]
+
+- **Another Mac, over SSH.** Add it under **Another computer** in **Skydeck settings**, and type in Pi here what you want done there. It gets a Skydeck space of its own, with its own allowed apps, and works as on this Mac, without the Deck and voice. Cua Driver has to be allowed there once, under Accessibility and Screen Recording.
+- Nothing is done behind that Mac's locked screen. Its display is woken, and kept on while the agent works.
+
 ## [0.32.0]
 
 - **Answers on your screen.** What you ask to know comes as a card under the Deck, whole, with lists and links, where the Deck only had room for "Done". It stays until you close it, say "close the answer", or ask the next thing. Move it, copy it, or open its links.

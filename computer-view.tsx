@@ -39,6 +39,7 @@ export const COMPUTER_READ = [
 	"model",
 	"host",
 	"remote",
+	"system",
 ] as const;
 
 export const SETTINGS_READ = [
@@ -79,7 +80,7 @@ const DOT: CSSProperties = {
 };
 
 export function ComputerScreen({ held, workspace }: ThingViewProps<typeof ComputerKind, typeof COMPUTER_READ>) {
-	const { paused, shot, activity, place, setup, host, remote } = held.data;
+	const { paused, shot, activity, place, setup, host, remote, system } = held.data;
 	const elsewhere = host !== "";
 	const { control, edit } = held.can;
 	useOwnFonts();
@@ -115,7 +116,7 @@ export function ComputerScreen({ held, workspace }: ThingViewProps<typeof Comput
 				</div>
 				<ErrorLine text={stopping.error} />
 				{elsewhere ? (
-					<RemoteNeeds fix={edit?.fixRemote} host={host} state={remote} />
+					<RemoteNeeds fix={edit?.fixRemote} host={host} state={remote} system={system} />
 				) : (
 					<Checklist
 						setup={setup}
